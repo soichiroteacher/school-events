@@ -287,3 +287,10 @@ Excel出力の関数(`exportTeacherMonthlyXlsx`等)は内部で`downloadBytes(by
 - 月間・年間予定表の画面: `.preview-scroll` に高さ(`max-height: calc(100vh - 200px)`)を付け、枠の中でスクロールさせて、月間は `thead` と日・曜の列、年間は各月の見出しを sticky にした。年間の `.annual-month` は `overflow:clip`(hidden だと sticky が効かない)。曜の列の左の位置は `--pv-dow-left` で実測。印刷では sticky と高さを外す。
 - そのほかの横に長い一覧は `class="hscroll"` を付けるだけで、`attachTopScrolls`(MutationObserver で見張る)が上に横スクロールバーを付ける。今は実績の表(`.ag-scroll`)、実績の一覧、授業日数・授業週数。はみ出さないときはバーを隠す。
 - 注意: Browser pane が裏にあるとスクロールの合図が届かず、連動しないように見える。確かめるときは `dispatchEvent(new Event('scroll'))` を使う。
+
+## 月間予定表Excelの列幅とExcelボタン(2026-12-02)
+
+- ユーザーの要望: 「年間や月間のexcel出力を主に他の利用者は使うため、目立つように」「月間の〇年度〇月の、年度の部分はいりません。〇月　行事予定〜としてください」「月間の学校行事などの横枠をもっと広く取りたいです。会議、〇年授業、給食あたりをもっと狭くする」。
+- Excelボタン: 4つの「Excelに出力」に `class="primary xlsx-btn"` を付け、「📊 Excelに出力(月間予定表/年間予定表)」にした(CSS は `button.xlsx-btn`)。
+- 月間Excelの2行目の見出し: `buildMonthlyExportGrid` の `subtitleRow` を `${month}月　行事予定(…)` に(以前は「令和○年○月」付き)。1行目の「令和○年度　学校名」はそのまま。画面のプレビューは元から「○月　…」。
+- 列幅(`buildMonthlyExportGrid` の終わり): 会議 `MEETING_COL_WIDTH`=9(元14)、給食・授業 `KANJI_COL_WIDTH`=2.4(元2.8)、放課後 6 はユーザーの指定でそのまま。狭めた分(`narrowedSum`)を学校行事等(元48)に足すので、表全体の幅は変わらずA4横1枚に収まる(教員用で約61、家庭用で約56)。給食・授業の「弁」「欠」などは縮小で少し小さい文字になることがある。画面のプレビューの列幅は変えていない。

@@ -56,6 +56,8 @@
   button.danger:hover{background:#fbeaea;}
   button:disabled{opacity:.45;cursor:not-allowed;}
   button.tiny{font-size:11px;padding:2px 6px;}
+  /* 月間・年間予定表の「Excelに出力」は、ほかの先生が主に使うので大きく目立たせる(2026-12-02) */
+  button.xlsx-btn{font-size:16px;font-weight:700;padding:9px 20px;box-shadow:0 2px 0 rgba(0,0,0,.18);}
 
   /* 「未保存」「保存済み(HH:MM:SS)」など表示文字数が変わっても、ここの幅を固定して
      ツールバー全体の折り返し(≒レイアウトが下にずれる現象)が起きにくいようにする。
@@ -458,7 +460,7 @@
       <div class="spacer"></div>
       <label style="font-size:12.5px;color:var(--ink-soft);display:flex;align-items:center;gap:4px;"><input type="checkbox" id="includeMemoInExport"> メモも出力に含める</label>
       <button id="btnPrintTeacher" hidden>🖨 PDFで保存/印刷</button>
-      <button id="btnExportTeacherXlsx">Excelに出力</button>
+      <button id="btnExportTeacherXlsx" class="primary xlsx-btn" title="月間予定表をExcelのファイルで書き出します(ほかの先生に配るのはこちら)">📊 Excelに出力(月間予定表)</button>
     </div>
     <div id="previewTeacherWrap" class="print-target"></div>
   </div>
@@ -475,7 +477,7 @@
       <button id="btnNextMonthFamily" class="ghost tiny" title="次の月" style="font-size:14px;padding:4px 10px;">▶</button>
       <div class="spacer"></div>
       <button id="btnPrintFamily" hidden>🖨 PDFで保存/印刷</button>
-      <button id="btnExportFamilyXlsx">Excelに出力</button>
+      <button id="btnExportFamilyXlsx" class="primary xlsx-btn" title="月間予定表をExcelのファイルで書き出します(ほかの先生に配るのはこちら)">📊 Excelに出力(月間予定表)</button>
     </div>
     <div id="previewFamilyWrap" class="print-target"></div>
   </div>
@@ -488,7 +490,7 @@
       <span style="font-size:13px;color:var(--ink-soft);">年度: <strong id="pvAnnualTeacherFyDisplay">-</strong>(設定タブで変更)</span>
       <div class="spacer"></div>
       <button id="btnPrintAnnualTeacher" hidden>🖨 PDFで保存/印刷</button>
-      <button id="btnExportAnnualTeacherXlsx">Excelに出力</button>
+      <button id="btnExportAnnualTeacherXlsx" class="primary xlsx-btn" title="年間予定表をExcelのファイルで書き出します(ほかの先生に配るのはこちら)">📊 Excelに出力(年間予定表)</button>
       <button id="btnIcsTeacher" title="Googleカレンダーなどに取り込めるファイル(.ics)を書き出します">📅 Googleカレンダー用に書き出す</button>
     </div>
     <div class="annual-opts" id="annualOptsTeacher">
@@ -508,7 +510,7 @@
       <span style="font-size:13px;color:var(--ink-soft);">年度: <strong id="pvAnnualFamilyFyDisplay">-</strong>(設定タブで変更)</span>
       <div class="spacer"></div>
       <button id="btnPrintAnnualFamily" hidden>🖨 PDFで保存/印刷</button>
-      <button id="btnExportAnnualFamilyXlsx">Excelに出力</button>
+      <button id="btnExportAnnualFamilyXlsx" class="primary xlsx-btn" title="年間予定表をExcelのファイルで書き出します(ほかの先生に配るのはこちら)">📊 Excelに出力(年間予定表)</button>
       <button id="btnIcsFamily" title="Googleカレンダーなどに取り込めるファイル(.ics)を書き出します">📅 Googleカレンダー用に書き出す</button>
     </div>
     <div class="annual-opts" id="annualOptsFamily">
@@ -979,7 +981,7 @@
 // 同じ日に複数回更新した場合に見分けがつくよう、時刻まで含める。
 // 画面右上のバッジに表示するほか、保存時にデータファイルのmetaにも書き込まれるため、
 // 「このファイルはいつの時点のアプリで保存されたか」も後から確認できる。
-const APP_VERSION = '2026-12-01 12:00';
+const APP_VERSION = '2026-12-02 10:00';
 
 const DOW = ['日','月','火','水','木','金','土'];
 
@@ -3385,7 +3387,7 @@ function buildMonthlyExportGrid(year, month, cols, audience, includeMemo, isRefe
   subtitleRow[0] = {
     style: refStyle,
     runs: [
-      {text: refMark+`令和${year-2018}年${month}月　行事予定(${audienceLabel})`, sz:14, bold:true},
+      {text: refMark+`${month}月　行事予定(${audienceLabel})`, sz:14, bold:true},
       {text: '(●特別時間割　○学年時間割)', sz:9, bold:false}
     ]
   };
@@ -3640,13 +3642,20 @@ function buildMonthlyExportGrid(year, month, cols, audience, includeMemo, isRefe
   const px2w = px => Math.round(((px-5)/7)*10)/10;
   const DAY_DOW_COL_WIDTH = px2w(26); // =3.0
   const WEEKLY_DUTY_COL_WIDTH = px2w(27); // ≒3.1
-  const KANJI_COL_WIDTH = 2.8;
-  // 学校行事等の欄は、A4横向き1枚にちょうど収まるよう元の幅の8割程度に縮小(2026-09-10、ユーザー指定)
-  const EVENTS_COL_WIDTH = Math.round(60*0.8*10)/10; // =48
+  // 2026-12-02 ユーザー指定: 学校行事等を広くするため、会議 14→9、給食・授業 2.8→2.4 に狭めた(放課後はそのまま)。
+  // 狭めた分だけ学校行事等を広げるので、表全体の幅(A4横1枚に収まる幅)は変わらない。
+  // 給食・授業の欄は「弁」「欠」などが少し小さい文字になることがある。
+  const KANJI_COL_WIDTH = 2.4;
+  const OLD_KANJI_COL_WIDTH = 2.8, MEETING_COL_WIDTH = 9, OLD_MEETING_COL_WIDTH = 14;
+  // 学校行事等の欄の元の幅は48(A4横向き1枚にちょうど収まる幅。2026-09-10、ユーザー指定)。そこへ狭めた分を足す
+  const narrowedSum = cols.reduce((a,c)=> a
+    + (c.key==='meeting' ? OLD_MEETING_COL_WIDTH-MEETING_COL_WIDTH : 0)
+    + ((c.grpLunch || c.grade) ? OLD_KANJI_COL_WIDTH-KANJI_COL_WIDTH : 0), 0);
+  const EVENTS_COL_WIDTH = Math.round((48 + narrowedSum)*10)/10; // 教員用で約61、家庭用で約56
   const colWidths = [DAY_DOW_COL_WIDTH,DAY_DOW_COL_WIDTH].concat(cols.map(c=>{
     if(c.key==='events') return EVENTS_COL_WIDTH;
-    if(c.key==='meeting') return 14;
-    if(c.key==='cleaning') return KANJI_COL_WIDTH;
+    if(c.key==='meeting') return MEETING_COL_WIDTH;
+    if(c.key==='cleaning') return OLD_KANJI_COL_WIDTH; // 掃除は狭めない(要望の対象外)
     if(c.key==='weeklyDuty') return WEEKLY_DUTY_COL_WIDTH;
     if(c.key==='club') return 6;
     if(c.grpLunch) return KANJI_COL_WIDTH;
@@ -5557,6 +5566,7 @@ document.getElementById('btnHolidayOvrSave').addEventListener('click', ()=>{
 document.getElementById('helpBody').innerHTML = `
   <h4>更新履歴</h4>
   <ul class="changelog">
+    <li><strong>2026-12-02</strong>: 月間・年間予定表の「Excelに出力」ボタンを大きく目立つようにしました。月間予定表のExcelの見出しを「12月　行事予定(教員用)」の形にしました(年は付けません)。月間予定表のExcelで、会議・給食・授業の列を少し狭め、その分「学校行事等」の列を広くしました(放課後はそのまま。A4横1枚に収まるのは同じです)。</li>
     <li><strong>2026-12-01</strong>: 予定入力の画面を使いやすくしました。右側のパネルで、行事の順番を▲▼で変えられるようにしました(月間予定表・Excel もその順。基本は 全体・年間→全体・月間→教員のみ・年間→教員のみ・月間)。「候補から選ぶ」を隠せるようにしました。放課後・給食・授業・週番の欄の候補を、マスの下に出す一覧にしました(入っている文字が消えて見えなくなる・ドラッグで選ぶと重なる、を直しました。「空欄にする」も付けました)。放課後の候補を「×・部活×・校庭×・○以降・再○以降(時刻を選ぶ)」にしました。横にスクロールしても、学校行事等の欄が左に残るようにしました。スクロールしたときのちらつきを抑えました。</li>
     <li><strong>2026-11-22</strong>: 使い方の「データのフォルダと年度ごとのファイル」に、見るだけの先生はフォルダを選ばなくてよいこと、編集する先生は「編集する」で一度だけフォルダを選ぶことを書きました。編集を始めたとき、設定タブのバックアップの件数がすぐ新しくなるようにしました。</li>
     <li><strong>2026-11-21</strong>: データのファイルを「行事予定_○年度.js」にしました(バックアップも .js)。見るだけの先生は、フォルダを選ばなくても、アプリを開くだけで一番新しい年度のファイルが開きます。フォルダを選ぶのは、編集する先生が最初に「編集する」を押したときの1回だけです。以前の .json・.dat も読み込めます。.js のファイルはダブルクリックせず、アプリから開いてください。</li>
