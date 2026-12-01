@@ -981,7 +981,7 @@
 // 同じ日に複数回更新した場合に見分けがつくよう、時刻まで含める。
 // 画面右上のバッジに表示するほか、保存時にデータファイルのmetaにも書き込まれるため、
 // 「このファイルはいつの時点のアプリで保存されたか」も後から確認できる。
-const APP_VERSION = '2026-12-02 10:00';
+const APP_VERSION = '2026-12-02 11:00';
 
 const DOW = ['日','月','火','水','木','金','土'];
 
@@ -3301,7 +3301,39 @@ function rebuildPVCols(){
   if(spOn){
     for(let i=1;i<=6;i++) PV_COLS_FAMILY.push({key:'g4p'+i, label:'①②③④⑤⑥'[i-1], grade:'4', gradeLabel:spName, w:20});
   }
+  // 画面の列幅を、Excelの列幅と同じ割合にする(上の w は使わず、ここで置き換える。2026-12-02 ユーザー指定)
+  [PV_COLS_TEACHER, PV_COLS_FAMILY].forEach(cols=>{
+    const ws = monthlyXlsxColWidths(cols);
+    cols.forEach((c,i)=>{ c.w = Math.round(ws[i]*MONTHLY_PREVIEW_PX_PER_W); });
+  });
 }
+// 月間予定表(Excel)の列幅(日・曜より右の列。Excelの文字幅の単位)。画面の月間予定表もこの幅に合わせる(2026-12-02)
+// 日・曜・掃除・給食・授業・週番は中央揃えのまま、縮小(shrinkToFit)が働かずに収まる
+// 幅にする。実際に出力したExcelで確認しながら、ピクセル指定→文字幅変換式
+// (文字幅 ≈ (ピクセル-5)/7)で個別に調整した(2026-09-10、ユーザー確認済み)。
+// ・日・曜: 26ピクセル相当 / 週番(氏名など複数文字が入りうる欄): 27ピクセル相当(縮小自体は前提として残る)
+// 2026-12-02 ユーザー指定: 学校行事等を広くするため、会議 14→9、掃除・給食・授業 2.8→2.4 に狭めた(放課後は6のまま)。
+// 狭めた分だけ学校行事等(元は48。A4横向き1枚にちょうど収まる幅、2026-09-10 ユーザー指定)を広げるので、
+// 表全体の幅(A4横1枚に収まる幅)は変わらない。掃除・給食・授業の「弁」「欠」などは少し小さい文字になることがある。
+const MONTHLY_XLSX_DAY_COL_WIDTH = 3.0;
+function monthlyXlsxColWidths(cols){
+  const KANJI = 2.4, OLD_KANJI = 2.8, MEETING = 9, OLD_MEETING = 14, WEEKLY_DUTY = 3.1, CLUB = 6;
+  const isKanji = c => c.key==='cleaning' || c.grpLunch || c.grade;
+  const narrowedSum = cols.reduce((a,c)=> a
+    + (c.key==='meeting' ? OLD_MEETING-MEETING : 0)
+    + (isKanji(c) ? OLD_KANJI-KANJI : 0), 0);
+  const EVENTS = Math.round((48 + narrowedSum)*10)/10; // 教員用で約62、家庭用で約57
+  return cols.map(c=>{
+    if(c.key==='events') return EVENTS;
+    if(c.key==='meeting') return MEETING;
+    if(c.key==='weeklyDuty') return WEEKLY_DUTY;
+    if(c.key==='club') return CLUB;
+    if(isKanji(c)) return KANJI;
+    return 9;
+  });
+}
+// 画面の月間予定表の列幅(px)。Excelの幅に、1文字幅=7ピクセルを掛けて同じ割合にする
+const MONTHLY_PREVIEW_PX_PER_W = 7;
 rebuildPVCols();
 
 function buildPreviewHeaderHTML(cols){
@@ -3633,35 +3665,7 @@ function buildMonthlyExportGrid(year, month, cols, audience, includeMemo, isRefe
       });
     }
   }
-  // 日・曜・掃除・給食・授業・週番は中央揃えのまま、縮小(shrinkToFit)が働かずに収まる
-  // 幅にする。実際に出力したExcelで確認しながら、ピクセル指定→文字幅変換式
-  // (文字幅 ≈ (ピクセル-5)/7)で個別に調整した(2026-09-10、ユーザー確認済み)。
-  // ・日・曜: 26ピクセル相当
-  // ・掃除・給食・授業(漢字1文字や「欠」等が入りうる欄): 縮小しない程度の幅
-  // ・週番(氏名など複数文字が入りうる欄): 27ピクセル相当(縮小自体は前提として残る)
-  const px2w = px => Math.round(((px-5)/7)*10)/10;
-  const DAY_DOW_COL_WIDTH = px2w(26); // =3.0
-  const WEEKLY_DUTY_COL_WIDTH = px2w(27); // ≒3.1
-  // 2026-12-02 ユーザー指定: 学校行事等を広くするため、会議 14→9、給食・授業 2.8→2.4 に狭めた(放課後はそのまま)。
-  // 狭めた分だけ学校行事等を広げるので、表全体の幅(A4横1枚に収まる幅)は変わらない。
-  // 給食・授業の欄は「弁」「欠」などが少し小さい文字になることがある。
-  const KANJI_COL_WIDTH = 2.4;
-  const OLD_KANJI_COL_WIDTH = 2.8, MEETING_COL_WIDTH = 9, OLD_MEETING_COL_WIDTH = 14;
-  // 学校行事等の欄の元の幅は48(A4横向き1枚にちょうど収まる幅。2026-09-10、ユーザー指定)。そこへ狭めた分を足す
-  const narrowedSum = cols.reduce((a,c)=> a
-    + (c.key==='meeting' ? OLD_MEETING_COL_WIDTH-MEETING_COL_WIDTH : 0)
-    + ((c.grpLunch || c.grade) ? OLD_KANJI_COL_WIDTH-KANJI_COL_WIDTH : 0), 0);
-  const EVENTS_COL_WIDTH = Math.round((48 + narrowedSum)*10)/10; // 教員用で約61、家庭用で約56
-  const colWidths = [DAY_DOW_COL_WIDTH,DAY_DOW_COL_WIDTH].concat(cols.map(c=>{
-    if(c.key==='events') return EVENTS_COL_WIDTH;
-    if(c.key==='meeting') return MEETING_COL_WIDTH;
-    if(c.key==='cleaning') return OLD_KANJI_COL_WIDTH; // 掃除は狭めない(要望の対象外)
-    if(c.key==='weeklyDuty') return WEEKLY_DUTY_COL_WIDTH;
-    if(c.key==='club') return 6;
-    if(c.grpLunch) return KANJI_COL_WIDTH;
-    if(c.grade) return KANJI_COL_WIDTH;
-    return 9;
-  }));
+  const colWidths = [MONTHLY_XLSX_DAY_COL_WIDTH,MONTHLY_XLSX_DAY_COL_WIDTH].concat(monthlyXlsxColWidths(cols));
   if(extraCols>0) colWidths.push(3,3,40);
   return {grid, merges, colWidths, pageBreakRows};
 }
@@ -5566,6 +5570,7 @@ document.getElementById('btnHolidayOvrSave').addEventListener('click', ()=>{
 document.getElementById('helpBody').innerHTML = `
   <h4>更新履歴</h4>
   <ul class="changelog">
+    <li><strong>2026-12-02</strong>: 月間予定表のExcelで、掃除の列も狭めました。画面の月間予定表の列幅を、Excelと同じ割合にしました(画面で見た感じが、Excelに近くなります)。</li>
     <li><strong>2026-12-02</strong>: 月間・年間予定表の「Excelに出力」ボタンを大きく目立つようにしました。月間予定表のExcelの見出しを「12月　行事予定(教員用)」の形にしました(年は付けません)。月間予定表のExcelで、会議・給食・授業の列を少し狭め、その分「学校行事等」の列を広くしました(放課後はそのまま。A4横1枚に収まるのは同じです)。</li>
     <li><strong>2026-12-01</strong>: 予定入力の画面を使いやすくしました。右側のパネルで、行事の順番を▲▼で変えられるようにしました(月間予定表・Excel もその順。基本は 全体・年間→全体・月間→教員のみ・年間→教員のみ・月間)。「候補から選ぶ」を隠せるようにしました。放課後・給食・授業・週番の欄の候補を、マスの下に出す一覧にしました(入っている文字が消えて見えなくなる・ドラッグで選ぶと重なる、を直しました。「空欄にする」も付けました)。放課後の候補を「×・部活×・校庭×・○以降・再○以降(時刻を選ぶ)」にしました。横にスクロールしても、学校行事等の欄が左に残るようにしました。スクロールしたときのちらつきを抑えました。</li>
     <li><strong>2026-11-22</strong>: 使い方の「データのフォルダと年度ごとのファイル」に、見るだけの先生はフォルダを選ばなくてよいこと、編集する先生は「編集する」で一度だけフォルダを選ぶことを書きました。編集を始めたとき、設定タブのバックアップの件数がすぐ新しくなるようにしました。</li>
