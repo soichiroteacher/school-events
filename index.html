@@ -137,7 +137,9 @@
   .banner.tip{background:#eef6ff;border-color:#bcd5ee;color:#1f4a72;}
 
   /* ===== グリッド ===== */
-  .grid-wrap{border:1px solid var(--line);border-radius:var(--radius);overflow:auto;max-height:74vh;background:#fff;border-top:none;}
+  /* overscroll-behavior: 表の端までスクロールしたとき、ページ全体が続けて動かないようにする(表とページが交互に動いてちらつくため。2026-12-01)
+     will-change: 表のスクロールをまとめて描かせ、上・左に固定した見出しが遅れてちらつくのを防ぐ */
+  .grid-wrap{border:1px solid var(--line);border-radius:var(--radius);overflow:auto;max-height:74vh;background:#fff;border-top:none;overscroll-behavior:contain;will-change:scroll-position;}
   .grid-topscroll{overflow-x:auto;overflow-y:hidden;height:16px;border:1px solid var(--line);border-bottom:none;border-radius:var(--radius) var(--radius) 0 0;background:#f3f5f4;}
   .grid-topscroll::-webkit-scrollbar{height:14px;}
   .grid-topscroll::-webkit-scrollbar-thumb{background:#b7bfc3;border-radius:7px;}
@@ -158,16 +160,23 @@
   table.grid td.fixed2, table.grid th.fixed2{
     position:sticky;left:34px;background:#fff;z-index:5;
   }
+  /* 学校行事等の列も左に固定する(横にスクロールしても、その日の行事が見えるように。2026-12-01)。
+     横にスクロールしている間(.hscrolled)は、右側を切って幅を狭くし、授業などの欄を広く見せる(列の幅は変えない) */
+  table.grid td.fixed3, table.grid th.fixed3{position:sticky;left:64px;background:#fff;z-index:4;}
+  table.grid th.fixed3{z-index:19 !important;background:#eaeeec;}
+  .grid-wrap.hscrolled table.grid td.fixed3, .grid-wrap.hscrolled table.grid th.fixed3{clip-path:inset(0 max(0px, calc(100% - 150px)) 0 0);}
+  .grid-wrap.hscrolled table.grid td.fixed3 .field-btn{box-shadow:inset -2px 0 0 #c5cdd1;width:150px;}
+  .grid-wrap.hscrolled table.grid th.fixed3{text-align:left;padding-left:40px;}
   table.grid th.fixed{left:0;z-index:20 !important;}
   table.grid th.fixed2{left:34px;z-index:20 !important;}
   td.daynum, th.daynum{text-align:center;font-weight:600;width:34px;min-width:34px;padding:4px 2px;}
   td.daydow, th.daydow{text-align:center;width:30px;min-width:30px;padding:4px 2px;color:var(--ink-soft);}
-  tr.rowholiday td.fixed, tr.rowholiday td.fixed2{background:var(--holiday-color);}
+  tr.rowholiday td.fixed, tr.rowholiday td.fixed2, tr.rowholiday td.fixed3{background:var(--holiday-color);}
   tr.rowholiday td.cell{background:var(--holiday-color);}
-  tr.rowsat td.fixed, tr.rowsat td.fixed2{background:#eef5fb;}
+  tr.rowsat td.fixed, tr.rowsat td.fixed2, tr.rowsat td.fixed3{background:#eef5fb;}
   tr.rowsat td.cell{background:#eef5fb;}
-  tr.rowsun td.fixed, tr.rowsun td.fixed2{background:var(--holiday-color);}
-  tr.rownonschool td.fixed, tr.rownonschool td.fixed2{background:var(--nonschool-color);}
+  tr.rowsun td.fixed, tr.rowsun td.fixed2, tr.rowsun td.fixed3{background:var(--holiday-color);}
+  tr.rownonschool td.fixed, tr.rownonschool td.fixed2, tr.rownonschool td.fixed3{background:var(--nonschool-color);}
   tr.rownonschool td.cell{background:var(--nonschool-color);}
   tr.rowholiday td.daynum{color:var(--sun);}
   tr.rowsat td.daynum,tr.rowsat td.daydow{color:var(--sat);}
@@ -185,6 +194,14 @@
   td.cell input[list]::-webkit-calendar-picker-indicator{display:none;}
   td.cell input[list]::-webkit-list-button{display:none;-webkit-appearance:none;width:0;}
   td.cell.selected{background:var(--select) !important;}
+  /* 入力の候補(マスの下に出る小さな一覧)。ブラウザの候補一覧(datalist)は、入っている文字で絞り込まれる・
+     ドラッグで選ぶと重なって見えにくい・押すと中身が消えて見える、などの困りごとがあったため、自前の一覧にした(2026-12-01) */
+  .cand-pop{position:fixed;z-index:300;background:#fff;border:1px solid #b7bfc3;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.15);padding:6px;max-width:280px;font-size:13px;}
+  .cand-pop .cp-row{display:flex;flex-wrap:wrap;gap:4px;align-items:center;}
+  .cand-pop .cp-row + .cp-row{margin-top:6px;padding-top:6px;border-top:1px solid var(--line-soft);}
+  .cand-pop button{font-size:13px;padding:3px 9px;margin:0;min-width:30px;}
+  .cand-pop button.cp-clear{color:var(--ink-soft);}
+  .cand-pop select{font-size:13px;padding:2px;font-family:inherit;}
   td.cell.noschool{background:#f2f2f2;}
   td.cell.noschool input{background:#f2f2f2;color:#ccc;}
   td.cell.selected input{background:transparent;}
@@ -200,7 +217,7 @@
   .ev-y{background:#fff0b3;box-shadow:inset 0 0 0 1px #e3c96b;border-radius:3px;padding:0 3px;}
   .ev-p{font-weight:700;} /* 保護者来校(家庭用の予定表で太字・大きめになる行事) */
   .field-btn.ev-cell-btn{font-size:11.5px;}
-  tr.ev-selected-row td.cell, tr.ev-selected-row td.fixed, tr.ev-selected-row td.fixed2{background:#dcebf8 !important;} /* 年間の囲み(黄色)とまぎれないよう青系 */
+  tr.ev-selected-row td.cell, tr.ev-selected-row td.fixed, tr.ev-selected-row td.fixed2, tr.ev-selected-row td.fixed3{background:#dcebf8 !important;} /* 年間の囲み(黄色)とまぎれないよう青系 */
   .ev-panel{position:fixed;right:12px;bottom:12px;width:400px;max-width:calc(100vw - 24px);background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.18);z-index:70;display:flex;flex-direction:column;}
   .ev-panel[hidden]{display:none;}
   body.ev-panel-open #mainSchedule{margin-right:424px;}
@@ -209,6 +226,7 @@
   .ev-panel-body{overflow-y:auto;padding:10px 12px;flex:1;}
   .ev-item{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;border:1px solid var(--line);border-radius:6px;padding:6px 8px;margin-bottom:6px;}
   .ev-item .ev-item-text{flex:1;min-width:0;font-size:13.5px;padding:5px 7px;font-family:inherit;}
+  .ev-item .ev-move{padding:2px 6px;font-size:11px;line-height:1.2;}
   .ev-flags{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font-size:12.5px;padding-left:18px;}
   .ev-flags label{display:flex;align-items:center;gap:3px;cursor:pointer;}
   .ev-where{color:var(--ink-soft);font-size:11.5px;}
@@ -961,7 +979,7 @@
 // 同じ日に複数回更新した場合に見分けがつくよう、時刻まで含める。
 // 画面右上のバッジに表示するほか、保存時にデータファイルのmetaにも書き込まれるため、
 // 「このファイルはいつの時点のアプリで保存されたか」も後から確認できる。
-const APP_VERSION = '2026-11-22 18:50';
+const APP_VERSION = '2026-12-01 12:00';
 
 const DOW = ['日','月','火','水','木','金','土'];
 
@@ -976,7 +994,7 @@ let mealListExpanded = false; // 「給食のない日 一覧」を全件表示�
 
 function defaultPresets(){
   return {
-    club: ['×','15:00以降','再登校15:00〜'],
+    club: ['×','部活×','校庭×'], // 時刻のつくもの(15:00以降・再15:00以降)は、候補の一覧の下の段で時刻を選んで入れる(2026-12-01)
     lunch: ['○','×','弁'],
     period: ['1','2','3','4','5','6','道','総','学','欠','●','○','行','音','弁'],
     weeklyDuty: []
@@ -1051,6 +1069,8 @@ function normalizeState(obj){
     // 給食欄をチェックボックスから自由入力に変更した際、既存データの候補一覧に「弁」が
     // 無ければ追加する(以前の既定値は○/×の2つだけだったため)
     if(Array.isArray(obj.presets.lunch) && !obj.presets.lunch.includes('弁')) obj.presets.lunch.push('弁');
+    // 放課後の候補が以前の初めの値のままなら、新しい初めの値にする(時刻のつくものは候補の一覧の下の段で入れる。2026-12-01)
+    if(Array.isArray(obj.presets.club) && obj.presets.club.join('|')==='×|15:00以降|再登校15:00〜') obj.presets.club = ['×','部活×','校庭×'];
   }
   if(!obj.colWidths || typeof obj.colWidths!=='object') obj.colWidths = {};
   if(!obj.meta) obj.meta = {};
@@ -1186,7 +1206,8 @@ function emptyDayRecord(){
     periods:{ g1:['','','','','',''], g2:['','','','','',''], g3:['','','','','',''], g4:['','','','','',''] },
     schoolDay:{g1:null,g2:null,g3:null,g4:null}, // 学年別の登校日フラグ。null=祝日・土日から自動判定。g4=特別支援学級(有効時のみ使用)
     weeklyDuty:'', memo:'', memoInOutput:false,
-    parentVisit:[] // 保護者が来校する行事の名前(学校行事等の中の行事名。家庭用の予定表で太字・大きめにする。2026-10-30)
+    parentVisit:[], // 保護者が来校する行事の名前(学校行事等の中の行事名。家庭用の予定表で太字・大きめにする。2026-10-30)
+    eventOrder:[] // その日の行事の並び(行事名の並び)。右のパネルの▲▼で並べ替えたときだけ入る。空なら基本の順(全体年間→全体月間→教員のみ年間→教員のみ月間)。2026-12-01
   };
 }
 function migrateDayRecord(rec){
@@ -1217,6 +1238,7 @@ function migrateDayRecord(rec){
   };
   out.schoolDay = Object.assign({g1:null,g2:null,g3:null,g4:null}, rec.schoolDay||{});
   out.parentVisit = Array.isArray(rec.parentVisit) ? rec.parentVisit.filter(x=>typeof x==='string' && x) : []; // 2026-10-30 追加(古いファイルには無い)
+  out.eventOrder = Array.isArray(rec.eventOrder) ? rec.eventOrder.filter(x=>typeof x==='string' && x) : []; // 2026-12-01 追加(古いファイルには無い)
   return out;
 }
 
@@ -2673,7 +2695,7 @@ function buildCOLS(){
     {key:'planningMeeting', label:'企画会議', w:30, type:'checkbox', vertical:true},
     {key:'staffMeeting', label:'職員会議', w:30, type:'checkbox', vertical:true},
     {key:'cleaning', label:'掃除', w:30, type:'checkbox', vertical:true, hint:'既定は平日「あり」・土日祝「なし」。月間予定表の「掃除」欄には「なし」の日だけ×が表示されます'},
-    {key:'club', label:'放課後', w:52, dl:'dl-club', placeholder:'空欄=あり', hint:'空欄は「活動あり」の意味になります。活動なしの日や、再登校時刻などの特記事項がある日だけ入力してください(例: ×、再登校15:00〜)'},
+    {key:'club', label:'放課後', w:52, dl:'dl-club', placeholder:'空欄=あり', hint:'空欄は「活動あり」の意味になります。活動なしの日や、時刻の決まりがある日だけ入力してください(例: ×、部活×、校庭×、15:00以降、再15:00以降)。マスを押すと候補が出ます'},
     {key:'lunchG1', label:'1年', w:36, dl:'dl-lunch', grpLunch:true, cls:'small-input', hint:'○(給食)・×(給食なし)・弁(お弁当)などを入力できます。候補から選ぶか直接入力してください'},
     {key:'lunchG2', label:'2年', w:36, dl:'dl-lunch', grpLunch:true, cls:'small-input'},
     {key:'lunchG3', label:'3年', w:36, dl:'dl-lunch', grpLunch:true, cls:'small-input'},
@@ -2717,6 +2739,65 @@ function renderDatalists(){
     dl.innerHTML = list.map(v=>`<option value="${escapeHtml(v)}">`).join('');
   });
 }
+
+// ---- 入力の候補(マスの下に出す一覧) ----
+// 候補は設定タブの「入力候補(プリセット)の編集」の内容。放課後の欄には、時刻を選んで「15:00以降」「再15:00以降」を入れる段も付ける。
+const CAND_PRESET_OF = { 'dl-club':'club', 'dl-lunch':'lunch', 'dl-period':'period', 'dl-weeklyduty':'weeklyDuty' };
+let candPopInput = null;
+function hideCandPop(){
+  const pop = document.getElementById('candPop');
+  if(pop) pop.remove();
+  candPopInput = null;
+}
+function showCandPop(inp){
+  hideCandPop();
+  if(!editUnlocked || inp.disabled) return;
+  const key = CAND_PRESET_OF[inp.dataset.dl];
+  if(!key) return;
+  const list = (state.presets[key] || []).filter(v=>v!=='');
+  candPopInput = inp;
+  const pop = document.createElement('div');
+  pop.id = 'candPop'; pop.className = 'cand-pop';
+  let html = '<div class="cp-row">' + list.map(v=>`<button type="button" class="ghost" data-v="${escapeHtml(v)}">${escapeHtml(v)}</button>`).join('')
+    + `<button type="button" class="ghost cp-clear" data-v="" title="このマスを空欄にします">空欄にする</button></div>`;
+  if(key==='club'){
+    // 今入っている時刻があれば、それを初めに選んでおく
+    const m = String(inp.value).match(/(\d{1,2}):(\d{2})/);
+    const h0 = m ? Number(m[1]) : 15, mi0 = m ? m[2] : '00';
+    const hours = []; for(let h=12; h<=19; h++) hours.push(h);
+    const mins = ['00','05','10','15','20','25','30','35','40','45','50','55'];
+    html += `<div class="cp-row"><span>時刻</span>
+      <select id="cpHour">${hours.map(h=>`<option ${h===h0?'selected':''}>${h}</option>`).join('')}</select>:<select id="cpMin">${mins.map(x=>`<option ${x===mi0?'selected':''}>${x}</option>`).join('')}</select>
+      <button type="button" class="ghost" data-time="">○以降</button><button type="button" class="ghost" data-time="再">再○以降</button></div>`;
+  }
+  pop.innerHTML = html;
+  document.body.appendChild(pop);
+  // マスのすぐ下に出す(画面の下にはみ出すときは上に出す)
+  const rc = inp.getBoundingClientRect();
+  const ph = pop.offsetHeight, pw = pop.offsetWidth;
+  let top = rc.bottom + 2; if(top + ph > window.innerHeight - 4) top = Math.max(4, rc.top - ph - 2);
+  let left = rc.left; if(left + pw > window.innerWidth - 4) left = Math.max(4, window.innerWidth - pw - 4);
+  pop.style.top = top + 'px'; pop.style.left = left + 'px';
+  // ボタンを押してもマスから入力の場所が移らないようにする(時刻を選ぶ一覧は、押せるようにそのまま)
+  pop.addEventListener('mousedown', e=>{ if(e.target.tagName!=='SELECT' && e.target.tagName!=='OPTION') e.preventDefault(); });
+  pop.querySelectorAll('button[data-v]').forEach(b=> b.addEventListener('click', ()=> applyCandValue(b.dataset.v)));
+  pop.querySelectorAll('button[data-time]').forEach(b=> b.addEventListener('click', ()=>{
+    const h = document.getElementById('cpHour').value, mi = document.getElementById('cpMin').value;
+    applyCandValue(`${b.dataset.time}${h}:${mi}以降`);
+  }));
+  pop.querySelectorAll('select').forEach(sel=> sel.addEventListener('blur', e=>{
+    if(!(e.relatedTarget && pop.contains(e.relatedTarget)) && e.relatedTarget!==candPopInput) hideCandPop();
+  }));
+}
+function applyCandValue(v){
+  const inp = candPopInput;
+  if(!inp) return;
+  inp.value = v;
+  inp.dispatchEvent(new Event('change', {bubbles:true})); // 表の change の処理で保存する
+  hideCandPop();
+}
+document.addEventListener('keydown', e=>{ if(e.key==='Escape' && candPopInput) hideCandPop(); });
+window.addEventListener('resize', hideCandPop);
 
 function getFieldValue(rec, manual, key){
   if(key==='planningMeeting' || key==='staffMeeting') return !!rec[key];
@@ -2825,7 +2906,7 @@ function renderAgenda(){
     if(g.grouped) html += `<th class="group-start" colspan="${g.span}">${g.label}</th>`;
     else {
       const bulkBtn = g.colKey==='weeklyDuty' ? `<br><button type="button" class="ghost tiny" id="btnWeeklyDutyBulk" title="週番をまとめて入力" style="font-size:9.5px;padding:1px 4px;margin-top:2px;">まとめて入力</button>` : '';
-      const thCls = 'group-start' + (g.vertical ? ' th-vert' : '');
+      const thCls = 'group-start' + (g.vertical ? ' th-vert' : '') + (g.colKey==='events' ? ' fixed3' : '');
       html += `<th rowspan="2" class="${thCls}" title="${escapeHtml(g.hint||'')}">${g.label}${bulkBtn}${editUnlocked?`<span class="resize-handle" data-col-key="${g.colKey}"></span>`:''}</th>`;
     }
   });
@@ -2890,12 +2971,12 @@ function renderAgenda(){
         const items = eventItemsOf(rec, status);
         const inner = items.map(it=>`<span class="${eventItemClass(it)}">${escapeHtml(it.text)}</span>`).join('　');
         const tip = items.map(it=>`${it.text}(${eventItemLabel(it)})`).join('\n');
-        html += `<td class="cell ${gsCls}" data-row="${d-1}" data-col="${colIdx}">`+
+        html += `<td class="cell fixed3 ${gsCls}" data-row="${d-1}" data-col="${colIdx}">`+
           `<button type="button" class="field-btn ev-cell-btn ${items.length?'has-content':''}" data-key="${key}" data-field="events" title="${escapeHtml(tip)}">${inner || (editUnlocked?'＋入力':'')}</button>`+
           `</td>`;
       } else if(c.key==='weeklyDuty'){
         html += `<td class="cell ${gsCls}" data-row="${d-1}" data-col="${colIdx}">`+
-          `<input type="text" ${dis} class="${c.cls||''}" list="dl-weeklyduty" data-row="${d-1}" data-col="${colIdx}" data-key="${key}" data-field="weeklyDuty" value="${escapeHtml(val)}">`+
+          `<input type="text" ${dis} class="${c.cls||''}" data-dl="dl-weeklyduty" autocomplete="off" data-row="${d-1}" data-col="${colIdx}" data-key="${key}" data-field="weeklyDuty" value="${escapeHtml(val)}">`+
           `</td>`;
       } else {
         const periodDisabled = c.grade && !effSchoolDay[c.grade];
@@ -2904,7 +2985,7 @@ function renderAgenda(){
         const specialCls = (c.grade && val==='●') ? 'period-special' : ''; // ●は塗りつぶし丸で見た目が大きく圧迫感があるため、少し小さく表示する
         html += `<td class="cell ${gcls} ${memoCls} ${gsCls} ${periodDisabled?'noschool':''}" data-row="${d-1}" data-col="${colIdx}">`+
           `<input type="text" ${finalDis} class="${c.cls||''} ${absentCls} ${specialCls}" data-row="${d-1}" data-col="${colIdx}" data-key="${key}" data-field="${c.key}" `+
-          `${c.dl?`list="${c.dl}"`:''} placeholder="${escapeHtml(c.placeholder||'')}" value="${escapeHtml(val)}">`+
+          `${c.dl?`data-dl="${c.dl}" autocomplete="off"`:''} placeholder="${escapeHtml(c.placeholder||'')}" value="${escapeHtml(val)}">`+
           `</td>`;
       }
     });
@@ -2927,7 +3008,9 @@ function syncTopScroll(){
   top.scrollLeft = wrap.scrollLeft;
   let syncing = false;
   top.onscroll = ()=>{ if(syncing) return; syncing=true; wrap.scrollLeft = top.scrollLeft; syncing=false; };
-  wrap.onscroll = ()=>{ if(syncing) return; syncing=true; top.scrollLeft = wrap.scrollLeft; syncing=false; };
+  const markH = ()=> wrap.classList.toggle('hscrolled', wrap.scrollLeft > 0);
+  markH();
+  wrap.onscroll = ()=>{ hideCandPop(); markH(); if(syncing) return; syncing=true; top.scrollLeft = wrap.scrollLeft; syncing=false; };
 }
 function escapeHtml(s){
   return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -2943,7 +3026,6 @@ function attachGridHandlers(){
   if(!table) return;
 
   function handleCellChange(e){
-    if(e.target.tagName==='INPUT' && e.target.dataset.dlOrig!==undefined) e.target.dataset.dlTouched = '1';
     if(!editUnlocked) return;
     const inp = e.target;
     if(inp.tagName!=='INPUT') return;
@@ -2960,24 +3042,15 @@ function attachGridHandlers(){
   }
   table.addEventListener('input', handleCellChange);
   table.addEventListener('change', handleCellChange);
-  // 候補一覧(datalist)は、既に何か入力済みだとブラウザがその文字列に前方一致する候補だけに
-  // 絞り込んでしまい、他の候補が見えなくなる(例: 給食欄に「○」が入っていると「×」「弁」が出ない)。
-  // フォーカス時に一旦空にして全候補を出し、何も入力・選択されないまま離れたら元の値に戻す。
+  // 入力の候補は、マスを1つだけ選んだときに、マスの下に出す(showCandPop。ドラッグで何マスも選んでいる間は出さない)
   table.addEventListener('focusin', (e)=>{
     const inp = e.target;
-    if(inp.tagName==='INPUT' && inp.hasAttribute('list') && inp.value){
-      inp.dataset.dlOrig = inp.value;
-      inp.dataset.dlTouched = '0';
-      inp.value = '';
-    }
+    if(inp.tagName==='INPUT' && inp.dataset.dl && !isDragging) showCandPop(inp);
   });
   table.addEventListener('focusout', (e)=>{
-    const inp = e.target;
-    if(inp.tagName==='INPUT' && inp.dataset.dlOrig!==undefined){
-      if(inp.value==='' && inp.dataset.dlTouched!=='1') inp.value = inp.dataset.dlOrig;
-      delete inp.dataset.dlOrig;
-      delete inp.dataset.dlTouched;
-    }
+    const pop = document.getElementById('candPop');
+    if(pop && e.relatedTarget && pop.contains(e.relatedTarget)) return; // 候補の時刻を選んでいるとき
+    hideCandPop();
   });
 
   table.querySelectorAll('.memo-btn').forEach(btn=>{
@@ -3003,6 +3076,7 @@ function attachGridHandlers(){
 
   table.querySelectorAll('td.cell').forEach(td=>{
     td.addEventListener('mousedown', (e)=>{
+      hideCandPop();
       isDragging = true;
       selAnchor = {row:Number(td.dataset.row), col:Number(td.dataset.col)};
       selFocus = {...selAnchor};
@@ -3045,7 +3119,14 @@ function attachGridHandlers(){
     });
   });
 
-  document.addEventListener('mouseup', ()=>{ isDragging=false; });
+  document.addEventListener('mouseup', ()=>{
+    if(!isDragging) return;
+    isDragging=false;
+    // 1マスだけ選んだときは候補を出す(何マスも選んだときは出さない。重なって見えにくくなるため)
+    const b = selectionBounds();
+    const a = document.activeElement;
+    if(b && b.r0===b.r1 && b.c0===b.c1 && a && a.tagName==='INPUT' && a.dataset.dl) showCandPop(a);
+  });
 }
 
 function clearSelection(){
@@ -3083,10 +3164,6 @@ document.addEventListener('copy', (e)=>{
       const inp = document.querySelector(`input[data-row="${r}"][data-col="${c}"]`);
       if(!inp) cells.push('');
       else if(inp.type==='checkbox') cells.push(inp.checked ? '1' : '');
-      // 候補一覧(datalist)のある欄は、クリックしたとき(focusin)に全候補を出すため一時的に中身を空にしている。
-      // 範囲選択の最初のマス(=クリックしたマス)がちょうどこの状態なので、空ではなく元の値をコピーする(2026-10-27 修正。
-      // 以前は最初のマスだけ空でコピーされることがあった)
-      else if(inp.dataset.dlOrig!==undefined && inp.dataset.dlTouched!=='1' && inp.value==='') cells.push(inp.dataset.dlOrig);
       else cells.push(inp.value);
     }
     rows.push(cells.join('\t'));
@@ -3423,12 +3500,8 @@ function buildMonthlyExportGrid(year, month, cols, audience, includeMemo, isRefe
       let ci = 2;
       cols.forEach(c=>{
         if(c.key==='events'){
-          const parts = [];
-          const effAnnual = effectiveEventsAnnual(rec, status);
-          if(effAnnual) parts.push(effAnnual);
-          if(rec.eventsMonthly) parts.push(rec.eventsMonthly);
-          if(audience==='teacher' && rec.eventsTeacherOnly) parts.push(rec.eventsTeacherOnly);
-          const evText = parts.filter(Boolean).join('　');
+          // 右のパネルで並べた順に出す(2026-12-01)
+          const evText = monthlyEventItems(rec, status, audience).map(it=>it.text).join('　');
           // 家庭用は、保護者来校の行事だけ太字・大きめにする(月間の行事欄は 9pt)
           const evRuns = audience==='family' ? parentVisitRuns(rec, evText, 9) : null;
           row[ci] = evRuns ? {runs:evRuns, style:lSsmall} : {v:evText, style:lSsmall};
@@ -3473,7 +3546,7 @@ function buildMonthlyExportGrid(year, month, cols, audience, includeMemo, isRefe
         const nstatus = getDayStatus(ny,nm,d);
         const ndow = new Date(ny,nm-1,d).getDay();
         const nrec = migrateDayRecord(state.days[dkey(ny,nm,d)]);
-        const nparts = [effectiveEventsAnnual(nrec, nstatus), nrec.eventsMonthly].filter(Boolean);
+        const nparts = monthlyEventItems(nrec, nstatus, 'family').map(it=>it.text); // 翌月分は全体の行事だけ(並べた順)
         let nshaded = isShadedDay(nstatus, ndow);
         if(nshaded && !nstatus.isHoliday && ndow===6 && allSchoolDay(ny, nm, d)) nshaded = false;
         const nnonschool = !nshaded && isNonSchoolDay(nstatus, ndow, ny, nm, d);
@@ -3828,17 +3901,12 @@ function renderMonthlyPreview(opts){
     html += `<td class="pv-daynum">${d}</td><td class="pv-dow">${DOW[dow]}</td>`;
     cols.forEach(c=>{
       if(c.key==='events'){
-        const effAnnual = effectiveEventsAnnual(rec, status);
-        // 家庭用は、保護者来校の行事だけ太字・大きめにする(.pv-parent)
+        // 家庭用は、保護者来校の行事だけ太字・大きめにする(.pv-parent)。右のパネルで並べた順に出す(2026-12-01)
         const fam = opts.audience==='family';
         const esc = t => fam ? parentVisitHtml(rec, t) : escapeHtml(t);
-        const annual = effAnnual ? `<span class="pv-annual">${esc(effAnnual)}</span>` : '';
-        const monthly = rec.eventsMonthly ? esc(rec.eventsMonthly) : '';
-        const parts = [annual, monthly];
-        if(opts.audience==='teacher' && rec.eventsTeacherOnly){
-          parts.push(`<span class="pv-teacheronly">${escapeHtml(rec.eventsTeacherOnly)}</span>`);
-        }
-        const combined = parts.filter(Boolean).join('\u3000');
+        const combined = monthlyEventItems(rec, status, opts.audience).map(it=>
+          it.teacher ? `<span class="pv-teacheronly">${escapeHtml(it.text)}</span>`
+          : it.annual ? `<span class="pv-annual">${esc(it.text)}</span>` : esc(it.text)).join('\u3000');
         html += `<td class="pv-events">${combined}</td>`;
       } else if(c.key==='meeting'){
         const parts = [];
@@ -3899,7 +3967,7 @@ function renderMonthlyPreview(opts){
       const status = getDayStatus(ny,nm,d);
       const dow = new Date(ny,nm-1,d).getDay();
       const rec = migrateDayRecord(state.days[dkey(ny,nm,d)]);
-      const parts = [effectiveEventsAnnual(rec, status), rec.eventsMonthly].filter(Boolean);
+      const parts = monthlyEventItems(rec, status, 'family').map(it=>it.text); // 全体の行事だけ(並べた順)
       let shadedN = isShadedDay(status, dow);
       if(shadedN && !status.isHoliday && dow===6 && allSchoolDay(ny, nm, d)) shadedN = false;
       const rowCls = shadedN ? 'pv-holiday' : (isNonSchoolDay(status, dow, ny, nm, d) ? 'pv-nonschool' : '');
@@ -5489,6 +5557,7 @@ document.getElementById('btnHolidayOvrSave').addEventListener('click', ()=>{
 document.getElementById('helpBody').innerHTML = `
   <h4>更新履歴</h4>
   <ul class="changelog">
+    <li><strong>2026-12-01</strong>: 予定入力の画面を使いやすくしました。右側のパネルで、行事の順番を▲▼で変えられるようにしました(月間予定表・Excel もその順。基本は 全体・年間→全体・月間→教員のみ・年間→教員のみ・月間)。「候補から選ぶ」を隠せるようにしました。放課後・給食・授業・週番の欄の候補を、マスの下に出す一覧にしました(入っている文字が消えて見えなくなる・ドラッグで選ぶと重なる、を直しました。「空欄にする」も付けました)。放課後の候補を「×・部活×・校庭×・○以降・再○以降(時刻を選ぶ)」にしました。横にスクロールしても、学校行事等の欄が左に残るようにしました。スクロールしたときのちらつきを抑えました。</li>
     <li><strong>2026-11-22</strong>: 使い方の「データのフォルダと年度ごとのファイル」に、見るだけの先生はフォルダを選ばなくてよいこと、編集する先生は「編集する」で一度だけフォルダを選ぶことを書きました。編集を始めたとき、設定タブのバックアップの件数がすぐ新しくなるようにしました。</li>
     <li><strong>2026-11-21</strong>: データのファイルを「行事予定_○年度.js」にしました(バックアップも .js)。見るだけの先生は、フォルダを選ばなくても、アプリを開くだけで一番新しい年度のファイルが開きます。フォルダを選ぶのは、編集する先生が最初に「編集する」を押したときの1回だけです。以前の .json・.dat も読み込めます。.js のファイルはダブルクリックせず、アプリから開いてください。</li>
     <li><strong>2026-11-21</strong>: データのファイルの置き方を変えました。データのフォルダを一度選ぶと、アプリを開くたびに、そのフォルダの「行事予定_○年度.js」(年度が一番新しいもの)が自動で開きます。編集を始めるとき、その日のバックアップを「バックアップ」フォルダに1つ取ります。「データを読み込む(復元)」で開いたファイルは見るだけになり、「この内容に戻す」でいつものファイルに戻せます。新しい年度のファイルはボタンで作ります。11/19 の「フォルダから開く」「名前を付けて保存」「自動バックアップ(フォルダを選ぶ方式)」は、これに置き換えてなくしました。</li>
@@ -5631,14 +5700,14 @@ document.getElementById('helpBody').innerHTML = `
     <li>「週番をまとめて入力」ボタンから、現在表示中の月にかかる週を一覧から選び、内容を入力すると、その週の月〜金(休業日を除く)にまとめて同じ週番を入力できます。入力候補は「設定」タブの入力候補編集と共通です。どの日に反映されるかは画面上で確認してから適用できます。「月全体に順番で割り当て」を選ぶと、「1年、2年、3年」のように読点区切りで指定した内容を、今月の各週に順番(足りなくなったら最初に戻る)で一括入力できます。なお、予定入力のマス自体は常に1日ずつ分かれています(結合されるのは「月間予定表(教員用)」の画面表示とExcel出力のみです)。</li>
     <li>月選択の右にある「登校日へまとめて入力」ボタンから、現在表示中の月で、いずれかの学年の「登校日」にチェックが入っている日に、授業(①〜⑥)・掃除・給食をまとめて入力できます。対象になる日数はボタンを押すと表示されるので、確認してから項目を選んで適用してください。授業の内容は曜日ごと(月〜日)に別々に指定でき、初期値は月:道2345、火:123456、水:12345、木:12345総、金:12345です(土・日は初期値なし)。空欄にした欄はその曜日には入力されません。授業は登校する学年の欄にのみ、かつ既に何か入力済みのマスは変更せず空欄だけに入力します。掃除・給食は対象の日・学年に一律で「あり」を設定します。</li>
     <li>予定入力タブの月選択の右にある検索欄に文字を入力すると、「体育祭」のように入力した文字を含む行事等・会議・放課後・週番・メモを、年度内のすべての月から探して一覧表示します。結果をクリックするとその日・その欄までジャンプします(学校行事等のときは、右側にその日の行事のパネルが開きます)。</li>
-    <li>放課後・給食・授業日課・週番の入力候補(クリックした時に出る候補)は「設定」タブの「入力候補(プリセット)の編集」から自由に変更できます。</li>
+    <li>放課後・給食・授業日課・週番の欄は、マスを1つ押すと、マスの下に入力候補が出ます。押すとそのマスに入ります。「空欄にする」でマスを空にできます(Delete キーでも消せます)。何マスもドラッグで選んでいる間は、候補は出ません。候補の中身は「設定」タブの「入力候補(プリセット)の編集」から自由に変更できます。</li>
     <li>学校行事等は1つの欄にまとめてあります(2026-10-27 から)。マスをクリックすると、画面の右側にその日の行事の一覧が出ます。行事ごとに、どの予定表に載せるかをチェックで決めます。「年間」=年間予定表と月間予定表の両方に載る、「月間」=月間予定表にだけ載る、「教員のみ」=チェックと合わせて、教員用の年間・月間(またはその両方)にだけ載る(家庭用には載らない)。表のマスでは、文字の色で「だれ向けか」(黒=全体、緑=教員のみ)、薄い黄色の囲みで「年間予定表にも載るか」を見分けられます。パネルの「◀」「▶」で前の日・次の日に移れます。データの中では以前と同じ4つの区分(共通・年間/共通・月間のみ/教員のみ・年間/教員のみ・月間のみ)で保存しているので、月間予定表・年間予定表などの表示は変わりません。</li>
     <li>「企画会議」「職員会議」はチェックボックスで入れられます。チェックすると、教員用の会議・出張・研修欄に自動的に「企画会議」「職員会議」の文字が追加されます(自由入力の内容と合わせて表示されます)。</li>
     <li>「掃除」もチェックボックスです。何もしなければ平日は「あり」、土曜・日曜・祝日は「なし」に自動でなります。手動でチェックを変更した場合はその状態が優先されます。月間予定表(教員用・家庭用)には「掃除」欄があり、いずれかの学年が登校日で、かつ「なし」の日だけ×が表示されます(それ以外は空欄。全学年とも登校日でない日は、掃除の有無にかかわらず空欄になります)。</li>
-    <li>「放課後」欄も、空欄のまま=「活動あり」として扱われます。活動がない日や、再登校の時刻など特記事項がある日だけ「×」「再登校15:00〜」のように入力してください。従来通り自由な文章の入力もできます。</li>
+    <li>「放課後」欄も、空欄のまま=「活動あり」として扱われます。活動がない日や、時刻の決まりがある日だけ入力してください。候補は「×」「部活×」「校庭×」と、下の段で時刻を選んで押す「○以降」(例: 15:00以降)・「再○以降」(例: 再15:00以降)です。自由な文章の入力もできます。</li>
     <li>保護者が来校する行事(授業参観・保護者会など)は、右側のパネルで、その行事の「保護者来校」にチェックします。家庭用の年間予定表・月間予定表(画面・Excel)で、その行事だけが太字・1.2倍の大きさになります。予定入力の表では太字で表示されます。教員のみの行事には付けられません。</li>
     <li>何時間目の行事かを月間予定表に出したいときは、右側のパネルで、その行事の「時限(月間だけに表示)」の①〜⑥を押します。行事名の頭に「①②始業式」のように付き、月間予定表にはそのまま、年間予定表(画面・Excel)では頭の①〜⑥を除いて「始業式」と出ます(もう一度押すと外れます。行事名に直接「①②」と打ち込んでも同じです。行事名の途中の丸数字は消えません)。</li>
-    <li>右側のパネルでは、「＋ 行事を足す」で行事を増やし、✕で消せます。入力やチェックを変えると、すぐに保存の対象になります(すぐなら Ctrl+Z で元に戻せます)。「候補から選ぶ」で、日程が決まっていない行事などをあらかじめ候補にしておき、日程が決まったら「選択」でその日に入れられます(「月間」の行事として入るので、必要ならチェックを変えてください)。行事の「候補に追加」で候補に登録できます。候補は削除するまで残り、複数の日で繰り返し使えます(一度選んだ候補は既定では一覧から隠れますが、「使用済みを隠す」のチェックを外せば薄い表示で確認でき、使用回数も分かります)。</li>
+    <li>右側のパネルでは、「＋ 行事を足す」で行事を増やし、✕で消せます。▲▼で順番を変えられます(月間予定表・Excel でも、その順に並びます)。何もしなければ「全体・年間 → 全体・月間 → 教員のみ・年間 → 教員のみ・月間」の順で、「基本の順に並べる」でこの順に戻せます。「候補から選ぶ」の横の「隠す」で候補の一覧をたためます(「表示する」でまた出ます。パソコンごとに覚えます)。横にスクロールしても、左の「日・曜・学校行事等」は残ります(スクロールしている間は、学校行事等の欄が狭くなります)。入力やチェックを変えると、すぐに保存の対象になります(すぐなら Ctrl+Z で元に戻せます)。「候補から選ぶ」で、日程が決まっていない行事などをあらかじめ候補にしておき、日程が決まったら「選択」でその日に入れられます(「月間」の行事として入るので、必要ならチェックを変えてください)。行事の「候補に追加」で候補に登録できます。候補は削除するまで残り、複数の日で繰り返し使えます(一度選んだ候補は既定では一覧から隠れますが、「使用済みを隠す」のチェックを外せば薄い表示で確認でき、使用回数も分かります)。</li>
     <li>「設定」タブの年度の下にある「(前年度)の行事を候補に追加」ボタンを押すと、前年度分の学校行事等(年間・月間・教員のみのすべて)に入力済みの内容をまとめて候補に登録できます。年度を切り替えて新しい年度の予定を組む際に便利です(既にある候補と同じ内容は追加されません)。祝日(国民の祝日)の日は対象外です。1つの欄に複数の行事が全角スペース区切りで入っている場合(例:「朝礼　一斉委員会」)は、項目ごとに別々の候補として登録されます。</li>
     <li>列の並びは元のExcel(4月職・4月生シート)を基本にしつつ、上記の欄を追加しています。「給食」の右にある「登校日」列は、学年ごとに登校日かどうかを判定するためのチェックボックスです(このアプリで追加した列です)。</li>
     <li>「給食」欄は自由入力です(○・×・弁の3パターンに対応するため、チェックボックスではなく「放課後」欄などと同じ自由入力+候補選択の方式にしています)。クリックすると出る候補から選ぶか、直接入力してください。候補の内容は「設定」タブの「入力候補(プリセット)の編集」から変更できます。</li>
@@ -5800,7 +5869,24 @@ function eventItemsOf(rec, status){
   // 保護者来校のチェック(2026-10-30。教員のみの行事は家庭用に出ないので付けない)
   const pv = rec.parentVisit || [];
   items.forEach(it=>{ it.parent = !it.teacher && pv.includes(it.text); });
-  return items;
+  return sortEventItems(items, rec.eventOrder);
+}
+// 行事の基本の順: 全体・年間 → 全体・月間 → 教員のみ・年間 → 教員のみ・月間(同じ種類の中は入れた順)
+function eventItemRank(it){ return (it.teacher ? 2 : 0) + (it.annual ? 0 : 1); }
+function defaultSortEventItems(items){
+  return items.map((it,i)=>({it,i})).sort((a,b)=> eventItemRank(a.it)-eventItemRank(b.it) || a.i-b.i).map(x=>x.it);
+}
+// 右のパネルの▲▼で並べ替えてあれば(order=行事名の並び)、その順にする。並びにない行事は、後ろに基本の順で付ける
+function sortEventItems(items, order){
+  const base = defaultSortEventItems(items);
+  if(!order || !order.length) return base;
+  const used = order.map(()=>false);
+  const posOf = it=>{ for(let k=0;k<order.length;k++){ if(!used[k] && order[k]===it.text){ used[k]=true; return k; } } return Infinity; };
+  return base.map((it,i)=>({it,i,p:posOf(it)})).sort((a,b)=> a.p-b.p || a.i-b.i).map(x=>x.it);
+}
+// 月間予定表(画面・Excel)に載せる行事を、並べた順に。教員用には教員のみの行事(月間)も入る
+function monthlyEventItems(rec, status, audience){
+  return eventItemsOf(rec, status).filter(it=> it.monthly && (audience==='teacher' || !it.teacher));
 }
 function writeEventItems(dateKey, items){
   const f = { eventsAnnual:[], eventsMonthly:[], eventsTeacherOnly:[], eventsTeacherOnlyAnnual:[] };
@@ -5815,9 +5901,15 @@ function writeEventItems(dateKey, items){
       if(it.annual) f.eventsTeacherOnlyAnnual.push(t);
     }
   });
-  // 保護者来校の行事名を先に入れてから4つの欄を書く(欄を書くたびに、空の日は消える(pruneIfEmpty)ため)
+  // 並びは、基本の順と違うときだけ残す(行事名の並び)
+  const named = items.map(it=>({...it, text:String(it.text||'').replace(/　/g,' ').trim()})).filter(it=>it.text);
+  const texts = named.map(it=>it.text);
+  const baseTexts = defaultSortEventItems(named).map(it=>it.text);
+  const order = texts.join('\n')===baseTexts.join('\n') ? [] : texts;
+  // 保護者来校の行事名と並びを先に入れてから4つの欄を書く(欄を書くたびに、空の日は消える(pruneIfEmpty)ため)
   if(!state.days[dateKey]) state.days[dateKey] = emptyDayRecord();
   state.days[dateKey].parentVisit = pv;
+  state.days[dateKey].eventOrder = order;
   Object.keys(f).forEach(k=>setFieldValue(dateKey, k, f[k].join('　')));
 }
 // 予定入力の表のマスで、行事の種類を見分けるためのクラス(CSS の .ev-m=全体・.ev-t=教員のみ の文字色と、.ev-y=年間にも載る の黄色の囲み)
@@ -5841,6 +5933,8 @@ let evPanelKey = null;    // パネルで開いている日('YYYY-MM-DD')。閉�
 let evPanelItems = [];    // パネルで編集中の行事(並び順を保つため、パネルを開いている間はここを元にする)
 let evCandSearch = '';    // 候補の検索
 let evCandHideUsed = true; // 使用済みの候補を隠す(既定で隠す。2026-09-10 からの決まり)
+// 「候補から選ぶ」を隠しているか(パネルがごちゃつくため、隠せるようにした。2026-12-01)。パソコンごとに覚える
+let evCandCollapsed = (()=>{ try{ return localStorage.getItem('eventapp_evCandCollapsed')==='1'; }catch(e){ return false; } })();
 function evPanelDayLabel(key){
   const [y,m,d] = key.split('-').map(Number);
   return `${m}月${d}日(${DOW[new Date(y,m-1,d).getDay()]})`;
@@ -5938,6 +6032,8 @@ function renderEventPanel(){
     html += `<div class="ev-item">
       <span class="ev-swatch ${eventItemClass(it)}">●</span>
       <input type="text" class="ev-item-text" data-idx="${i}" value="${escapeHtml(it.text)}" placeholder="行事の名前" ${dis}>
+      <button type="button" class="ghost tiny ev-move" data-idx="${i}" data-d="-1" title="1つ上へ(予定表でも前に出ます)" ${dis||(i===0?'disabled':'')}>▲</button>
+      <button type="button" class="ghost tiny ev-move" data-idx="${i}" data-d="1" title="1つ下へ(予定表でも後ろに出ます)" ${dis||(i===evPanelItems.length-1?'disabled':'')}>▼</button>
       <button type="button" class="ghost tiny danger ev-item-del" data-idx="${i}" title="この行事を消す" ${dis}>✕</button>
       <div class="ev-flags">
         <label><input type="checkbox" class="ev-flag" data-idx="${i}" data-flag="annual" ${it.annual?'checked':''} ${dis}>年間</label>
@@ -5953,10 +6049,13 @@ function renderEventPanel(){
       </div>
     </div>`;
   });
-  html += `<button type="button" class="ghost tiny" id="evAddItem" ${dis}>＋ 行事を足す</button> <span id="evPanelMsg" class="ev-msg"></span>`;
+  html += `<button type="button" class="ghost tiny" id="evAddItem" ${dis}>＋ 行事を足す</button>`;
+  if(evPanelItems.length>1) html += ` <button type="button" class="ghost tiny" id="evSortDefault" title="全体・年間 → 全体・月間 → 教員のみ・年間 → 教員のみ・月間 の順に並べ直します" ${dis}>基本の順に並べる</button>`;
+  html += ` <span id="evPanelMsg" class="ev-msg"></span>`;
   html += `<div class="ev-legend"><span class="ev-m ev-y">全体・年間</span><span class="ev-m">全体・月間のみ</span><span class="ev-t ev-y">教員のみ・年間</span><span class="ev-t">教員のみ・月間のみ</span></div>`
     + `<p class="ev-note" style="margin-top:4px;">文字の色: 黒=全体、緑=教員のみ。黄色の囲み=年間予定表にも載る行事。太字=保護者来校(家庭用の予定表で太字・大きめになる)。</p>`;
-  html += `<h4 class="ev-sub">候補から選ぶ</h4>
+  html += `<h4 class="ev-sub" style="display:flex;align-items:center;gap:8px;">候補から選ぶ<button type="button" class="ghost tiny" id="evCandToggle" style="font-weight:normal;">${evCandCollapsed?'表示する':'隠す'}</button></h4>`;
+  if(!evCandCollapsed) html += `
     <p class="ev-note" style="margin-top:0;">日程が決まっていない行事などを候補にしておき、日程が決まったらここから選べます。選ぶと「月間」の行事として入るので、必要ならチェックを変えてください。</p>
     <div class="field-row" style="margin-bottom:6px;gap:10px;">
       <input type="text" id="evCandSearch" placeholder="候補を検索" value="${escapeHtml(evCandSearch)}" style="flex:1;font-size:13px;padding:5px 7px;box-sizing:border-box;font-family:inherit;">
@@ -5965,6 +6064,24 @@ function renderEventPanel(){
     <div class="holiday-list" id="evCandList" style="max-height:none;"></div>`;
   body.innerHTML = html;
   renderEventPanelCandidates();
+  document.getElementById('evCandToggle').addEventListener('click', ()=>{
+    evCandCollapsed = !evCandCollapsed;
+    try{ localStorage.setItem('eventapp_evCandCollapsed', evCandCollapsed ? '1' : '0'); }catch(e){}
+    renderEventPanel();
+  });
+  body.querySelectorAll('.ev-move').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      const i = Number(btn.dataset.idx), j = i + Number(btn.dataset.d);
+      if(j<0 || j>=evPanelItems.length) return;
+      [evPanelItems[i], evPanelItems[j]] = [evPanelItems[j], evPanelItems[i]];
+      saveEventPanel(); renderEventPanel();
+    });
+  });
+  const sortBtn = document.getElementById('evSortDefault');
+  if(sortBtn) sortBtn.addEventListener('click', ()=>{
+    evPanelItems = defaultSortEventItems(evPanelItems);
+    saveEventPanel(); renderEventPanel();
+  });
 
   body.querySelectorAll('.ev-item-text').forEach(inp=>{
     inp.addEventListener('input', ()=>{ evPanelItems[Number(inp.dataset.idx)].text = inp.value; });
@@ -6012,6 +6129,7 @@ function renderEventPanel(){
     const inputs = body.querySelectorAll('.ev-item-text');
     if(inputs.length) inputs[inputs.length-1].focus();
   });
+  if(evCandCollapsed) return;
   document.getElementById('evCandSearch').addEventListener('input', e=>{ evCandSearch = e.target.value; renderEventPanelCandidates(); });
   document.getElementById('evCandHideUsed').addEventListener('change', e=>{ evCandHideUsed = e.target.checked; renderEventPanelCandidates(); });
 }

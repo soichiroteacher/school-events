@@ -15,6 +15,14 @@ Claude Code を使えないときに手で直す手順は [自分で直すとき
 
 **2026-09-27 の変更**: データファイルの拡張子を `.dat` から `.json` に変更(中身は以前と同じJSON。開くときは `.json` と `.dat` の両方を選べる。保存・新規作成・自動バックアップ・サンプル出力は `.json`)。保存時に改行と字下げを入れるようにした(`stateToText`。読み込みは以前の1行の形式もそのまま読める)。自動バックアップのファイル名は `行事予定_バックアップ_YYYY-MM-DD_HHMMSS.json`(共通ルールに合わせた。以前は `学校名_backup_YYYYMMDD_HHMMSS.dat`)。`サンプルデータ_1年分.dat` を `.json` に改名。README・CHANGELOG・CLAUDE.md・.gitignore を追加。
 
+**2026-12-01 の変更(予定入力の使いやすさ)**: ユーザーの要望7つ。
+- 日ごとの行事の並び: 日のデータに `eventOrder`(行事名の並び)を足した(`emptyDayRecord`・`migrateDayRecord`)。右のパネルの▲▼(`.ev-move`)で並べ替えたときだけ入り、基本の順(`defaultSortEventItems`: 全体・年間→全体・月間→教員のみ・年間→教員のみ・月間、同じ種類の中は入れた順)と同じなら空。`eventItemsOf` が `sortEventItems` で並べ、月間予定表(画面・Excel・翌月分)は `monthlyEventItems` でその順に出す。4つの欄(`eventsAnnual` など)の形は変えていない(時間割アプリは今までどおり読める。並びを使いたければ `eventOrder` を見る)。
+- 「候補から選ぶ」の「隠す/表示する」(`evCandCollapsed`、localStorage の `eventapp_evCandCollapsed`)。
+- 表の入力候補: ブラウザの datalist をやめ、自前の一覧(`showCandPop`・`hideCandPop`・`applyCandValue`、CSS `.cand-pop`)にした。マスの input は `list` ではなく `data-dl` を持つ。1マスだけ選んだとき(focusin・ドラッグ後の mouseup)に出し、ドラッグ中・スクロール・Esc で消す。以前の「押すと中身を一旦空にする」仕組み(`dlOrig`)は消した。候補の中身は今までどおり `state.presets`(設定タブ)。モーダルの中の入力欄はまだ datalist(`renderDatalists` は残す)。
+- 放課後: 初めの候補を `['×','部活×','校庭×']` に(`defaultPresets`。以前の初めの値のままのデータは `normalizeState` で入れ替え)。候補の一覧の下の段で時刻(12〜19時・5分刻み)を選んで「○以降」「再○以降」→ `15:00以降`・`再15:00以降`。
+- 横スクロール: 学校行事等の列を `fixed3`(sticky、left:64px)に。横にスクロールしている間は `#gridWrap.hscrolled` で `clip-path` を使い、右側を切って150pxに見せる(列の幅は変えないので、表がずれない)。
+- ちらつき: `#gridWrap` に `overscroll-behavior:contain`(表の端でページが続けて動かない)と `will-change:scroll-position`。**未確認**: 先生の PC で、ちらつきが消えたか確かめてもらうこと(こちらの画面では再現できなかった)。
+
 **2026-11-21 の変更(2) データを .js に**: 本体・バックアップ・手動の書き出しを `.js`(`window.KOMU_DATA = window.KOMU_DATA || {};` / `window.KOMU_DATA["ファイル名"] =` / JSON)にした(`toDataJsText`・`parseDataText`。文字として読み、キー名に頼らない。以前の .json・.dat も読める)。見るだけの先生はフォルダを選ばず、起動時 `openViaScripts` が `<script src="行事予定_YYYY年度.js?t=時刻">` で来年度・今年度・前年度を試して一番新しい年度を開く(1分おきに読み直し)。編集する先生は「編集する」で `prepareFolderForEdit`(フォルダを選ぶ/許可を取り直す。`chooseDataDir` は index.html があるか確かめる)。**時間割アプリは `../school-events/行事予定_YYYY年度.js` を読む**(中身の形は以前の .json と同じ。前の年度の4月以降の日付も入っているので年度で絞る)。**未確認**: 実物の共有サーバーでの `<script src>` 読み込み・フォルダ選択。2026-11-22 に、ローカルのサーバー(`.claude/launch.json` の static-server)で `_test/` に index.html と本体を置き、作りもののフォルダ(ハンドルの偽物)で通して確かめた(TODO 42)。データの `.js` と `バックアップ/`・`_test/` は `.gitignore` で除外している(本物のデータを GitHub に上げないため)。
 
 **2026-11-21 の変更(データの置き方・共通ルール)**: `../CLAUDE.md` の「データファイルの置き方と自動バックアップ」に合わせて、ファイルの開き方を作り直した(コードは index.html の「データのフォルダと年度ごとのファイル」の節)。
