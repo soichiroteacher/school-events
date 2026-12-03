@@ -29,11 +29,21 @@
     font-family:"Hiragino Sans","Yu Gothic UI","Noto Sans JP",sans-serif;}
   body{min-height:100vh;display:flex;flex-direction:column;}
 
+  /* 上の帯は2段: 1段目=タイトル・編集などのボタン、2段目=タブ。2段まとめて画面の上に固定する(2026-12-03 ユーザー指定)。
+     以前は1段目が折り返して2段になり、タブの固定位置(top:49px)とずれていた */
+  .topbar{position:sticky;top:0;z-index:60;background:var(--panel);}
   header.appbar{
     background:var(--panel);border-bottom:1px solid var(--line);
-    padding:10px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;
-    position:sticky;top:0;z-index:60;
+    padding:6px 16px;display:flex;align-items:center;gap:10px;flex-wrap:nowrap;min-width:0;
   }
+  /* 1段に収めるため、長くなる文字(学校名・ファイル名・保存の状態)は縮めて「…」にする(全文はマウスを乗せると出る) */
+  header.appbar #schoolTag, header.appbar #currentFileTag, header.appbar #status, header.appbar #editLockWarning{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex-shrink:1;}
+  header.appbar #status{max-width:240px;font-size:12.5px;}
+  header.appbar h1, header.appbar .lock-badge, header.appbar .btnrow button, header.appbar .version-tag{flex-shrink:0;}
+  header.appbar .btnrow{flex-wrap:nowrap;gap:6px;min-width:0;flex-shrink:1;}
+  header.appbar .btnrow button{padding:5px 10px;font-size:13px;}
+  /* 画面がとても狭いときだけ折り返す */
+  @media (max-width:1100px){ header.appbar, header.appbar .btnrow{flex-wrap:wrap;} }
   header.appbar h1{font-size:17px;margin:0;letter-spacing:.02em;font-weight:600;color:var(--accent);white-space:nowrap;}
   header.appbar .school-tag{font-size:13px;color:var(--ink-soft);white-space:nowrap;}
   .lock-badge{font-size:12px;padding:3px 9px;border-radius:12px;white-space:nowrap;font-weight:600;}
@@ -68,11 +78,11 @@
 
   nav.tabs{
     display:flex;gap:2px;background:var(--panel);border-bottom:1px solid var(--line);
-    padding:0 18px;overflow-x:auto;position:sticky;top:49px;z-index:55;
+    padding:0 16px;overflow-x:auto;
   }
   nav.tabs button.tab{
     border:none;background:transparent;border-bottom:2px solid transparent;
-    border-radius:0;padding:10px 14px;font-size:13.5px;color:var(--ink-soft);white-space:nowrap;
+    border-radius:0;padding:7px 14px;font-size:13.5px;color:var(--ink-soft);white-space:nowrap;
   }
   nav.tabs button.tab.active{color:var(--accent);border-bottom-color:var(--accent);font-weight:600;background:transparent;}
   nav.tabs button.tab:hover{background:var(--line-soft);}
@@ -393,6 +403,7 @@
 </head>
 <body>
 
+<div class="topbar">
 <header class="appbar">
   <h1>行事予定管理</h1>
   <span class="school-tag" id="schoolTag">(未設定)</span>
@@ -420,6 +431,7 @@
   <button class="tab" data-tab="actuals">実績</button>
   <button class="tab" data-tab="settings">設定(学校名・祝休日)</button>
 </nav>
+</div>
 <div id="fileBanner" class="banner info" style="display:none;margin:8px 16px;font-size:14px;"></div>
 
 <main id="mainSchedule">
@@ -981,7 +993,7 @@
 // 同じ日に複数回更新した場合に見分けがつくよう、時刻まで含める。
 // 画面右上のバッジに表示するほか、保存時にデータファイルのmetaにも書き込まれるため、
 // 「このファイルはいつの時点のアプリで保存されたか」も後から確認できる。
-const APP_VERSION = '2026-12-03 10:00';
+const APP_VERSION = '2026-12-03 11:00';
 
 const DOW = ['日','月','火','水','木','金','土'];
 
@@ -1439,7 +1451,7 @@ const supportsFSA = 'showSaveFilePicker' in window;
 function setCurrentFileDisplay(text){
   document.getElementById('currentFileName').textContent = text;
   const tag = document.getElementById('currentFileTag');
-  if(tag) tag.textContent = '📄 ' + text;
+  if(tag){ tag.textContent = '📄 ' + text; tag.title = '現在開いているファイル: ' + text; } // 上の帯では縮めて表示するので、全文はマウスを乗せると出す
 }
 // 保存するたびに、データファイル自体にもアプリのバージョンと保存日時を記録しておく。
 // これにより、後からファイルを開いたときに「いつの時点のアプリで保存されたか」が分かる。
@@ -5319,7 +5331,7 @@ document.getElementById('setTerm3Start').addEventListener('change', (e)=>{
 document.getElementById('setSchoolName').addEventListener('input', (e)=>{
   if(!editUnlocked) return;
   state.meta.schoolName = e.target.value;
-  document.getElementById('schoolTag').textContent = state.meta.schoolName ? `(${state.meta.schoolName})` : '(未設定)';
+  document.getElementById('schoolTag').textContent = document.getElementById('schoolTag').title = state.meta.schoolName ? `(${state.meta.schoolName})` : '(未設定)';
   markDirty();
 });
 document.getElementById('setVersionLabelMonthly').addEventListener('input', (e)=>{
@@ -5598,6 +5610,7 @@ document.getElementById('btnHolidayOvrSave').addEventListener('click', ()=>{
 document.getElementById('helpBody').innerHTML = `
   <h4>更新履歴</h4>
   <ul class="changelog">
+    <li><strong>2026-12-03</strong>: 画面の上の部分を3段から2段にしました(1段目がタイトルと保存・編集するなどのボタン、2段目が予定入力などのタブ)。上下にスクロールしても、2段とも隠れません。長い学校名・ファイル名は「…」で縮めて出します(マウスを乗せると全部見えます)。</li>
     <li><strong>2026-12-03</strong>: スクロールバーをドラッグして横に動かしたとき、表がちらつくのを直しました(上と下のスクロールバーが互いに引っ張り合っていました)。</li>
     <li><strong>2026-12-02</strong>: 月間予定表のExcelで、掃除の列も狭めました。画面の月間予定表の列幅を、Excelと同じ割合にしました(画面で見た感じが、Excelに近くなります)。</li>
     <li><strong>2026-12-02</strong>: 月間・年間予定表の「Excelに出力」ボタンを大きく目立つようにしました。月間予定表のExcelの見出しを「12月　行事予定(教員用)」の形にしました(年は付けません)。月間予定表のExcelで、会議・給食・授業の列を少し狭め、その分「学校行事等」の列を広くしました(放課後はそのまま。A4横1枚に収まるのは同じです)。</li>
@@ -6524,7 +6537,7 @@ document.getElementById('btnPrintAnnualFamily').addEventListener('click', ()=> p
 
 //////////////////////// 初期化 ////////////////////////
 function refreshAll(){
-  document.getElementById('schoolTag').textContent = state.meta.schoolName ? `(${state.meta.schoolName})` : '(未設定)';
+  document.getElementById('schoolTag').textContent = document.getElementById('schoolTag').title = state.meta.schoolName ? `(${state.meta.schoolName})` : '(未設定)';
   populateMonthSelect();
   renderAgenda();
   if(document.getElementById('mainSettings').style.display!=='none') renderSettingsTab();
