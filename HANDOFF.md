@@ -317,3 +317,11 @@ Excel出力の関数(`exportTeacherMonthlyXlsx`等)は内部で`downloadBytes(by
 - 結合したマスの残りのマスにも同じ書式を入れた(以前は罫線が途切れていた)。
 - Excel(このPCの Excel を COM で動かし PDF にして)で、改行・折り返し・行の高さ・罫線を確かめた。
 - 画面の月間予定表の下のメモ一覧も `white-space:pre-wrap` で改行を出す。
+
+## 「欠」の色と週番の縦書き(2026-12-03)
+
+- ユーザー: 「excel出力したときの欠の網掛けが濃すぎる。　週番は縦に広いセルになるので縦書きで」。
+- 「欠」の色: 初めの値を `ABSENT_DEFAULT_COLOR`(E6E6E6)に。`normalizeState` で、以前の初めの値(BFBFBF、壊れたとき用の 808080)のままなら E6E6E6 に変える(設定タブで自分で選んだ色はそのまま)。画面の `--absent-color` も同じ。
+- 週番の縦書き: `buildXlsxStyles` の最後で、`WEEKLY_VERT_SOURCES` に並べた書式(中央・休日・登校日でない日 × ふつう・右太線・右下太線)を写し、`textRotation="255"`(縦書き)を足して 60番から付け足す(`cellXfs` の数も自動で合わせる)。`xstyleToWeeklyVert(s)` で番号を変える。2日以上続いて結合した週番のマスだけ縦書き(1日だけのマスは横のまま)。
+- 注意: `cellXfs` の0番は `<xf .../>`(閉じタグなし)。書式を数えるときは両方の形を数える。
+- このPCの Excel で開いて PDF にし、縦書き・罫線・網掛けを確かめた。

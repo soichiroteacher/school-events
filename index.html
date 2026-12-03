@@ -21,7 +21,7 @@
     --radius:6px;
     --holiday-color:#d9d9d9; /* 土日祝の網掛け色。設定タブで変更可(JSでこの変数を書き換える) */
     --nonschool-color:#ededed; /* 全学年とも登校日でない行の網掛け色(--holiday-colorから自動計算) */
-    --absent-color:#808080; /* 授業「欠」セルの色。設定タブで変更可 */
+    --absent-color:#E6E6E6; /* 授業「欠」セルの色。設定タブで変更可 */
     font-size:15px;
   }
   *{box-sizing:border-box;}
@@ -993,7 +993,7 @@
 // 同じ日に複数回更新した場合に見分けがつくよう、時刻まで含める。
 // 画面右上のバッジに表示するほか、保存時にデータファイルのmetaにも書き込まれるため、
 // 「このファイルはいつの時点のアプリで保存されたか」も後から確認できる。
-const APP_VERSION = '2026-12-03 12:00';
+const APP_VERSION = '2026-12-03 13:00';
 
 const DOW = ['日','月','火','水','木','金','土'];
 
@@ -1040,9 +1040,11 @@ function lightenHex(hex, ratio){
   const mix = c => Math.round(c + (255-c)*ratio);
   return [mix(r), mix(g), mix(b)].map(v=>v.toString(16).padStart(2,'0')).join('').toUpperCase();
 }
+// 授業「欠」のマスの網掛けの初めの色(設定タブで変えられる)。以前は BFBFBF で、Excelで濃すぎたので薄くした(2026-12-03)
+const ABSENT_DEFAULT_COLOR = 'E6E6E6';
 // state.colors の内容をCSS変数へ反映する。状態を読み込んだ時・設定タブで色を変えた時に呼ぶ。
 function applyColorSettings(){
-  const c = (state && state.colors) || { holiday:'D9D9D9', absent:'BFBFBF' };
+  const c = (state && state.colors) || { holiday:'D9D9D9', absent:ABSENT_DEFAULT_COLOR };
   const root = document.documentElement.style;
   root.setProperty('--holiday-color', '#'+c.holiday);
   root.setProperty('--nonschool-color', '#'+lightenHex(c.holiday, 0.6));
@@ -1059,7 +1061,7 @@ function emptyState(){
     manualDayFlags:{},   // "YYYY-MM-DD" -> {mode:'holiday'|'schoolday', label:''}
     holidayOverrides:{}, // "YYYY-MM-DD" -> {type:'add'|'remove', label:''} 特別法による祝日移動等の例外を手動で追加・解除
     eventCandidates:[],  // 日程未定の行事等を一次保存しておく候補プール。{id, text, useCount}
-    colors:{ holiday:'D9D9D9', absent:'BFBFBF' }, // 土日祝の網掛け色・欠セルの色(6桁HEX、#なし)。設定タブで変更可
+    colors:{ holiday:'D9D9D9', absent:ABSENT_DEFAULT_COLOR }, // 土日祝の網掛け色・欠セルの色(6桁HEX、#なし)。設定タブで変更可
     mealCountOverrides:{}, // "YYYY-MM-DD" -> {g1:bool,g2:bool,g3:bool} 宿泊行事等で給食○ではないが喫食したものとして数える例外(時数・集計タブの一覧から設定)
     printCounts:[],      // 印刷部数の履歴ログ。{id, date:"YYYY-MM-DD", target:'staff'|'student', staffName:'', count:0, note:''}
     eventHourEntries:[], // 授業枠に載らない行事の時数を自由記述で手入力する一覧。{id, label:'', hours:0}(時数・集計タブの「学校行事の回数」に合算)
@@ -1122,10 +1124,13 @@ function normalizeState(obj){
     }));
   }
   const isHex6 = v => typeof v==='string' && /^[0-9A-Fa-f]{6}$/.test(v);
-  if(!obj.colors || typeof obj.colors!=='object') obj.colors = { holiday:'D9D9D9', absent:'BFBFBF' };
+  if(!obj.colors || typeof obj.colors!=='object') obj.colors = { holiday:'D9D9D9', absent:ABSENT_DEFAULT_COLOR };
   else {
     if(!isHex6(obj.colors.holiday)) obj.colors.holiday = 'D9D9D9';
-    if(!isHex6(obj.colors.absent)) obj.colors.absent = '808080';
+    if(!isHex6(obj.colors.absent)) obj.colors.absent = ABSENT_DEFAULT_COLOR;
+    // 2026-12-03 ユーザー「excel出力したときの欠の網掛けが濃すぎる」: 以前の初めの値(BFBFBF・808080)のままなら薄い色にする。
+    // 設定タブで自分で選んだ色はそのまま
+    if(/^(BFBFBF|808080)$/i.test(obj.colors.absent)) obj.colors.absent = ABSENT_DEFAULT_COLOR;
   }
   delete obj.extraHours; // 廃止した「その他(手入力)」欄のデータ。古いファイルから読み込んだ場合も取り除く
   if(!obj.mealCountOverrides || typeof obj.mealCountOverrides!=='object') obj.mealCountOverrides = {};
@@ -1716,7 +1721,7 @@ const XLSX_RELS =
 // 色は設定タブで変更できる(state.colors)。ここではその値を差し込んでstyles.xmlを都度組み立てる。
 function buildXlsxStyles(){
   const holidayRgb = 'FF' + (state.colors && state.colors.holiday || 'D9D9D9');
-  const absentRgb = 'FF' + (state.colors && state.colors.absent || '808080');
+  const absentRgb = 'FF' + (state.colors && state.colors.absent || ABSENT_DEFAULT_COLOR);
   // 「登校日でない日(平日だが全学年とも登校しない)」の網掛け色。予定入力タブの--nonschool-colorと
   // 同じ考え方で、祝日色を薄めた色を使う。
   const nonschoolRgb = 'FF' + lightenHex((state.colors && state.colors.holiday || 'D9D9D9'), 0.6);
@@ -1806,7 +1811,13 @@ function buildXlsxStyles(){
 <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="top" wrapText="1"/></xf>
 </cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
-</styleSheet>`;
+</styleSheet>`.replace(/<cellXfs count="(\d+)">([\s\S]*?)<\/cellXfs>/, (m, cnt, body)=>{
+    // 週番の縦書き用に、罫線・網掛けはそのままで、文字だけ縦書き(textRotation=255)にした書式を後ろに足す(2026-12-03)。
+    // 番号は XSTYLE_WEEKLY_VERT の順(60番から)
+    const xfs = body.match(/<xf [^>]*\/>|<xf [\s\S]*?<\/xf>/g); // 0番は <xf .../> の形(閉じタグなし)なので分けて数える
+    const extra = WEEKLY_VERT_SOURCES.map(src=> xfs[src].replace('shrinkToFit="1"', 'textRotation="255" shrinkToFit="1"'));
+    return `<cellXfs count="${xfs.length + extra.length}">${body}${extra.join('\n')}\n</cellXfs>`;
+  });
 }
 
 const XSTYLE = { HEADER:1, CENTER:2, LEFT:3, HOLIDAY_CENTER:4, HOLIDAY_LEFT:5, SUMMARY:6, TITLE:7, DATE:8, HEADER_VERT:9, LEFT_SMALL:10, HOLIDAY_LEFT_SMALL:11, CENTER_VERT:12, HOLIDAY_CENTER_VERT:13, ABSENT_CENTER:14, TITLE_REF:15, NONSCHOOL_CENTER:16, NONSCHOOL_LEFT:17, NONSCHOOL_LEFT_SMALL:18,
@@ -1828,6 +1839,13 @@ const XSTYLE = { HEADER:1, CENTER:2, LEFT:3, HOLIDAY_CENTER:4, HOLIDAY_LEFT:5, S
   CENTER_DIAG:57, LEFT_DIAG:58,
   // 月間excelの「日ごとのメモ」用。改行をそのまま出し、縮小せずに折り返す(行の高さは行数に合わせる。2026-12-03)
   MEMO_WRAP:59 };
+// 週番の縦書き用の書式(2026-12-03 ユーザー「週番は縦に広いセルになるので縦書きで」)。
+// 週番は右端の列なので、右(と最終行は下)の罫線が太い書式になる。その書式ごとに、縦書きにした写しを 60番から足す(buildXlsxStyles)
+const WEEKLY_VERT_SOURCES = [
+  XSTYLE.CENTER, XSTYLE.HOLIDAY_CENTER, XSTYLE.NONSCHOOL_CENTER,
+  XSTYLE.CENTER_R, XSTYLE.HOLIDAY_CENTER_R, XSTYLE.NONSCHOOL_CENTER_R,
+  XSTYLE.CENTER_BR, XSTYLE.HOLIDAY_CENTER_BR, XSTYLE.NONSCHOOL_CENTER_BR ];
+function xstyleToWeeklyVert(s){ const i = WEEKLY_VERT_SOURCES.indexOf(s); return i<0 ? s : 60 + i; }
 
 // 月間excelの境目強調線用: 既存スタイルの罫線だけを差し替えた派生スタイルに変換する
 function xstyleToLeft(s){
@@ -3654,6 +3672,8 @@ function buildMonthlyExportGrid(year, month, cols, audience, includeMemo, isRefe
         else if(isLeftEdge) ns = xstyleToLeft(ns);
         else if(isRightEdge) ns = xstyleToRight(ns);
         else if(isLastRow) ns = xstyleToBottom(ns);
+        // 週番で何日か続けて結合したマスは縦に長いので、縦書きにする
+        if(ci===2+wdColIdx && wdColIdx!==-1 && weeklyDutyRuns[d] && weeklyDutyRuns[d].span>1) ns = xstyleToWeeklyVert(ns);
         if(ns!==row[ci].style) row[ci] = {...row[ci], style:ns};
       }
     }
@@ -5628,6 +5648,7 @@ document.getElementById('btnHolidayOvrSave').addEventListener('click', ()=>{
 document.getElementById('helpBody').innerHTML = `
   <h4>更新履歴</h4>
   <ul class="changelog">
+    <li><strong>2026-12-03</strong>: 授業「欠」の網掛けの色を薄くしました(Excelで濃すぎたため)。設定タブで色を変えていない場合は、自動で薄い色になります。月間予定表のExcelで、何日か続く週番の欄を縦書きにしました。</li>
     <li><strong>2026-12-03</strong>: 月間予定表のExcelで、「メモも出力に含める」にしたときのメモを、改行したとおりに出すようにしました。長いメモは縮小せずに折り返し、行の高さを広げます。画面の月間予定表の下のメモも改行して出します。</li>
     <li><strong>2026-12-03</strong>: 画面の上の部分を3段から2段にしました(1段目がタイトルと保存・編集するなどのボタン、2段目が予定入力などのタブ)。上下にスクロールしても、2段とも隠れません。長い学校名・ファイル名は「…」で縮めて出します(マウスを乗せると全部見えます)。</li>
     <li><strong>2026-12-03</strong>: スクロールバーをドラッグして横に動かしたとき、表がちらつくのを直しました(上と下のスクロールバーが互いに引っ張り合っていました)。</li>
@@ -6315,7 +6336,7 @@ document.getElementById('setColorAbsent').addEventListener('input', (e)=>{
 });
 document.getElementById('btnResetColors').addEventListener('click', ()=>{
   if(!editUnlocked) return;
-  state.colors = { holiday:'D9D9D9', absent:'BFBFBF' };
+  state.colors = { holiday:'D9D9D9', absent:ABSENT_DEFAULT_COLOR };
   applyColorSettings();
   markDirty();
   renderSettingsTab();
