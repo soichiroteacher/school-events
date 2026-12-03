@@ -153,6 +153,7 @@
   /* ===== グリッド ===== */
   /* overscroll-behavior: 表の端までスクロールしたとき、ページ全体が続けて動かないようにする(表とページが交互に動いてちらつくため。2026-12-01)
      will-change: 表のスクロールをまとめて描かせ、上・左に固定した見出しが遅れてちらつくのを防ぐ */
+  /* 高さは fitGridHeight() で「画面の下端まで」に合わせる(74vh は合わせる前の仮の値) */
   .grid-wrap{border:1px solid var(--line);border-radius:var(--radius);overflow:auto;max-height:74vh;background:#fff;border-top:none;overscroll-behavior:contain;will-change:scroll-position;}
   .grid-topscroll{overflow-x:auto;overflow-y:hidden;height:16px;border:1px solid var(--line);border-bottom:none;border-radius:var(--radius) var(--radius) 0 0;background:#f3f5f4;}
   .grid-topscroll::-webkit-scrollbar{height:14px;}
@@ -1027,7 +1028,7 @@
 // 同じ日に複数回更新した場合に見分けがつくよう、時刻まで含める。
 // 画面右上のバッジに表示するほか、保存時にデータファイルのmetaにも書き込まれるため、
 // 「このファイルはいつの時点のアプリで保存されたか」も後から確認できる。
-const APP_VERSION = '2026-12-03 17:00';
+const APP_VERSION = '2026-12-03 18:00';
 
 const DOW = ['日','月','火','水','木','金','土'];
 
@@ -2748,6 +2749,29 @@ async function refreshFromDisk(){ await refreshIfChangedOnDisk(); await checkNew
 document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible') refreshFromDisk(); });
 window.addEventListener('focus', refreshFromDisk);
 setInterval(refreshFromDisk, 60*1000);
+//////////////////////// 予定入力の表の高さを画面に合わせる(2026-12-03) ////////////////////////
+// ユーザー: 「ブラウザの上下スクロールと、予定入力内部の上下スクロールが2重になっているため、とても操作しづらい」。
+// 表の枠(#gridWrap)の高さを「画面の下端まで」にして、ページ全体は上下に動かないようにする(上下に動くのは表の中だけ)。
+// 表の上にあるもの(知らせの帯・あとで入れることのメモなど)の高さが変わったら、合わせ直す。
+// 画面がとても低いときは、表が小さくなりすぎないよう最低 260px にする(そのときだけページも少し動く)。
+function fitGridHeight(){
+  const wrap = document.getElementById('gridWrap');
+  if(!wrap || document.getElementById('mainSchedule').style.display==='none' || !wrap.offsetParent) return;
+  const top = wrap.getBoundingClientRect().top + window.scrollY;
+  let h = Math.max(260, Math.floor(window.innerHeight - top - 34)); // 34 = 表の下の余白(枠・パネル・ページの余白)のおおよそ
+  wrap.style.maxHeight = h + 'px';
+  // 実際にページがはみ出していたら、その分だけ縮める(余白の見積もりのずれを直す)
+  const over = document.documentElement.scrollHeight - window.innerHeight;
+  if(over > 0 && h - over >= 260){ h -= over; wrap.style.maxHeight = h + 'px'; }
+}
+window.addEventListener('resize', fitGridHeight);
+if(window.ResizeObserver){
+  const ro = new ResizeObserver(()=> fitGridHeight());
+  ['fileBanner','noFileBanner','laterNotesPanel'].forEach(id=>{ const el = document.getElementById(id); if(el) ro.observe(el); });
+  const tb = document.querySelector('.topbar'); if(tb) ro.observe(tb);
+  const mh = document.querySelector('#tab-schedule .month-head'); if(mh) ro.observe(mh);
+}
+
 //////////////////////// タブ切替 ////////////////////////
 // 月間予定表・年間予定表は、それぞれ1つのタブの中で教員用/家庭用を切り替えて表示する
 let monthlyAudience = 'teacher';
@@ -2755,6 +2779,7 @@ let annualAudience = 'teacher';
 function showView(view){
   if(view!=='schedule' && evPanelKey) closeEventPanel(); // 学校行事等のパネルは予定入力タブでだけ使う
   document.getElementById('mainSchedule').style.display = view==='schedule' ? '' : 'none';
+  if(view==='schedule') setTimeout(fitGridHeight, 0); // 隠れている間は測れないので、表示してから合わせる
   document.getElementById('mainPreviewTeacher').style.display = view==='preview-teacher' ? '' : 'none';
   document.getElementById('mainPreviewFamily').style.display = view==='preview-family' ? '' : 'none';
   document.getElementById('mainPreviewAnnualTeacher').style.display = view==='preview-annual-teacher' ? '' : 'none';
@@ -3003,6 +3028,7 @@ function currentPreviewYM(){
 let gridDayKeys = []; // rowIndex -> dateKey, for current month
 
 function renderAgenda(){
+  setTimeout(fitGridHeight, 0); // 表の高さを画面の下端までに
   renderLaterNotes(); // あとで入れることのメモ(表示中の月の分を目立たせるため)
   const {year,month} = currentSelectedYM();
   document.getElementById('fyDisplay').textContent = state.meta.fiscalYear;
@@ -5330,6 +5356,7 @@ function renderLaterNotes(){
   const nowCount = open.filter(n=>n.month===month).length;
   btn.innerHTML = `📝 あとで入れること${open.length?`<span class="later-count${nowCount?' now':''}" title="${nowCount?`この月の分が${nowCount}件あります`:''}">${open.length}</span>`:''}`;
   panel.hidden = !laterNotesOpen;
+  setTimeout(fitGridHeight, 0); // メモ欄の開け閉めで、表の高さを合わせ直す
   if(!laterNotesOpen) return;
   const dis = editUnlocked ? '' : 'disabled';
   // 並び: 済んでいないもの → 時期の早い順(4月→3月、時期未定は最後) → 入れた順
@@ -5866,6 +5893,7 @@ document.getElementById('btnHolidayOvrSave').addEventListener('click', ()=>{
 document.getElementById('helpBody').innerHTML = `
   <h4>更新履歴</h4>
   <ul class="changelog">
+    <li><strong>2026-12-03</strong>: 予定入力で、ページ全体と表の中の上下のスクロールが2重になっていたのを直しました。表の高さを画面の下端までに合わせるので、上下に動くのは表の中だけになります(画面がとても低いときだけ、ページも少し動きます)。</li>
     <li><strong>2026-12-03</strong>: 予定入力タブに「📝 あとで入れること」を追加しました。今は入れられないけれど、あとで予定に入れなければならないこと(検診の日程、ほかの予定が決まってから入れる会議など)をメモしておけます。時期(○月ごろ)を選んでおくと、その月を表示したときに「この月」と出ます。入れ終わったら「済」にチェックします。メモはデータのファイルに保存され、ほかの先生にも見えます。</li>
     <li><strong>2026-12-03</strong>: 右側のパネルの「＋ 行事を足す」を、枠の付いた大きなボタン「＋ この日に行事を追加する」にしました。</li>
     <li><strong>2026-12-03</strong>: 設定タブに「基本の時間割(曜日ごとのコマ)」を追加しました。予定入力で、ふだん授業がないコマに授業を入れると、そのマスに明るい黄色が付きます。「時数・集計」タブに「欠時数と増加時数」の表を追加しました(土日は数えません)。「欠」の網掛けを薄くしたので、「欠」の文字を黒っぽい色にしました(背景の明るさで自動)。</li>
