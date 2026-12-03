@@ -22,6 +22,8 @@
     --holiday-color:#d9d9d9; /* 土日祝の網掛け色。設定タブで変更可(JSでこの変数を書き換える) */
     --nonschool-color:#ededed; /* 全学年とも登校日でない行の網掛け色(--holiday-colorから自動計算) */
     --absent-color:#E6E6E6; /* 授業「欠」セルの色。設定タブで変更可 */
+    --absent-ink:#333;      /* 「欠」の文字の色(背景の明るさで自動) */
+    --extra-color:#FFE680;  /* 授業増(基本の時間割にないコマの授業)のマスの色。設定タブで変更可 */
     font-size:15px;
   }
   *{box-sizing:border-box;}
@@ -326,8 +328,9 @@
   table.preview td.pv-dow{text-align:center;}
   table.preview td.pv-center{text-align:center;}
   table.preview td.pv-vert{writing-mode:vertical-rl;text-orientation:upright;letter-spacing:1px;padding:4px 1px;}
-  table.preview td.pv-absent{background:var(--absent-color);color:#fff;}
-  td.cell input.period-absent{background:var(--absent-color);color:#fff;}
+  table.preview td.pv-absent{background:var(--absent-color);color:var(--absent-ink);}
+  td.cell input.period-absent{background:var(--absent-color);color:var(--absent-ink);}
+  td.cell input.period-extra{background:var(--extra-color);}
   tr.pv-holiday td{background:var(--holiday-color);}
   tr.pv-holiday td.pv-daynum{color:#a12626;}
   tr.pv-nonschool td{background:var(--nonschool-color);}
@@ -638,7 +641,22 @@
         <label>授業「欠」の色</label>
         <input type="color" id="setColorAbsent" style="width:52px;height:32px;padding:2px;">
       </div>
+      <div class="field-row">
+        <label>授業増の色</label>
+        <input type="color" id="setColorExtra" style="width:52px;height:32px;padding:2px;">
+        <small class="hint">予定入力で、下の「基本の時間割」にないコマに授業を入れたマスの色です(画面だけ。Excelには出ません)。</small>
+      </div>
       <button type="button" id="btnResetColors" class="ghost tiny">既定の色に戻す</button>
+    </div>
+
+    <div class="panel">
+      <h2>基本の時間割(曜日ごとのコマ)</h2>
+      <p style="font-size:12.5px;color:var(--ink-soft);margin-top:0;">
+        ふだん授業のあるコマに、入る記号(1〜6・道・総 など)を書きます。空欄のコマは「ふだん授業がないコマ」です。
+        予定入力で、空欄のコマに授業を入れると、そのマスに色が付き、「時数・集計」タブで<strong>増加時数</strong>として数えます(「欠」は<strong>欠時数</strong>)。
+        土曜日・日曜日の授業は数えません。「登校日へまとめて入力」の初めの形にも、この時間割を使います。
+      </p>
+      <div id="basePeriodsInputs" style="overflow-x:auto;"></div>
     </div>
 
     <div class="panel">
@@ -993,7 +1011,7 @@
 // 同じ日に複数回更新した場合に見分けがつくよう、時刻まで含める。
 // 画面右上のバッジに表示するほか、保存時にデータファイルのmetaにも書き込まれるため、
 // 「このファイルはいつの時点のアプリで保存されたか」も後から確認できる。
-const APP_VERSION = '2026-12-03 13:00';
+const APP_VERSION = '2026-12-03 15:00';
 
 const DOW = ['日','月','火','水','木','金','土'];
 
@@ -1042,13 +1060,41 @@ function lightenHex(hex, ratio){
 }
 // 授業「欠」のマスの網掛けの初めの色(設定タブで変えられる)。以前は BFBFBF で、Excelで濃すぎたので薄くした(2026-12-03)
 const ABSENT_DEFAULT_COLOR = 'E6E6E6';
+// 基本の時間割にないコマに入った授業(授業増)のマスの色。明るい黄色(2026-12-03 ユーザー指定「明るめの色」)。設定タブで変えられる
+const EXTRA_DEFAULT_COLOR = 'FFE680';
+// 背景の色が明るければ黒っぽい文字、暗ければ白い文字にする(「欠」の色を薄くしたら白い文字が読めなくなったため)
+function inkForBg(hex){
+  const n = parseInt(hex,16), rr = (n>>16)&255, gg = (n>>8)&255, bb = n&255;
+  return (rr*0.299 + gg*0.587 + bb*0.114) > 150 ? '#333' : '#fff';
+}
 // state.colors の内容をCSS変数へ反映する。状態を読み込んだ時・設定タブで色を変えた時に呼ぶ。
 function applyColorSettings(){
-  const c = (state && state.colors) || { holiday:'D9D9D9', absent:ABSENT_DEFAULT_COLOR };
+  const c = (state && state.colors) || { holiday:'D9D9D9', absent:ABSENT_DEFAULT_COLOR, extra:EXTRA_DEFAULT_COLOR };
   const root = document.documentElement.style;
   root.setProperty('--holiday-color', '#'+c.holiday);
   root.setProperty('--nonschool-color', '#'+lightenHex(c.holiday, 0.6));
   root.setProperty('--absent-color', '#'+c.absent);
+  root.setProperty('--absent-ink', inkForBg(c.absent));
+  root.setProperty('--extra-color', '#'+(c.extra || EXTRA_DEFAULT_COLOR));
+}
+// 基本の時間割の初めの形(以前「登校日へまとめて入力」に書いてあった形と同じ)
+function defaultBasePeriods(){
+  return {
+    1: ['道','2','3','4','5',''],   // 月: 道2345
+    2: ['1','2','3','4','5','6'],   // 火: 123456
+    3: ['1','2','3','4','5',''],    // 水: 12345
+    4: ['1','2','3','4','5','総'],  // 木: 12345総
+    5: ['1','2','3','4','5',''],    // 金: 12345
+  };
+}
+// 授業増: 月〜金で、基本の時間割が空欄のコマに、授業(「欠」以外の何か)が入っているもの。
+// 土日は数えない(2026-12-03 ユーザー指定)。idx は 0〜5(①〜⑥)
+function isExtraPeriod(dow, idx, val){
+  if(dow<1 || dow>5) return false;
+  const v = String(val||'').trim();
+  if(!v || v==='欠') return false;
+  const base = (state.basePeriods && state.basePeriods[dow]) || defaultBasePeriods()[dow];
+  return !String(base[idx]||'').trim();
 }
 function emptyState(){
   const now = new Date();
@@ -1061,7 +1107,7 @@ function emptyState(){
     manualDayFlags:{},   // "YYYY-MM-DD" -> {mode:'holiday'|'schoolday', label:''}
     holidayOverrides:{}, // "YYYY-MM-DD" -> {type:'add'|'remove', label:''} 特別法による祝日移動等の例外を手動で追加・解除
     eventCandidates:[],  // 日程未定の行事等を一次保存しておく候補プール。{id, text, useCount}
-    colors:{ holiday:'D9D9D9', absent:ABSENT_DEFAULT_COLOR }, // 土日祝の網掛け色・欠セルの色(6桁HEX、#なし)。設定タブで変更可
+    colors:{ holiday:'D9D9D9', absent:ABSENT_DEFAULT_COLOR, extra:EXTRA_DEFAULT_COLOR }, // 土日祝の網掛け色・欠セルの色(6桁HEX、#なし)。設定タブで変更可
     mealCountOverrides:{}, // "YYYY-MM-DD" -> {g1:bool,g2:bool,g3:bool} 宿泊行事等で給食○ではないが喫食したものとして数える例外(時数・集計タブの一覧から設定)
     printCounts:[],      // 印刷部数の履歴ログ。{id, date:"YYYY-MM-DD", target:'staff'|'student', staffName:'', count:0, note:''}
     eventHourEntries:[], // 授業枠に載らない行事の時数を自由記述で手入力する一覧。{id, label:'', hours:0}(時数・集計タブの「学校行事の回数」に合算)
@@ -1072,6 +1118,7 @@ function emptyState(){
     colWidths:{},         // 列key -> 幅(px)。未指定は既定値を使用
     requiredHours: defaultRequiredHours(), // 学年別・教科別の年間必要時数(学習指導要領の値が初期値、編集可)
     classCounts: defaultClassCounts(), // 実績タブ: 学年ごとの学級数 {g1,g2,g3}
+    basePeriods: defaultBasePeriods(), // 基本の時間割(曜日ごとのコマ)。{1:[①〜⑥],...,5:[...]}(1=月〜5=金)。空文字=ふだん授業がないコマ。授業増の判定と「登校日へまとめて入力」の初めの形に使う(2026-12-03)
     classTimetables: {}, // 実績タブ: 学級ID("1-2"=1年2組) -> {1:[①〜⑥の教科],...,5:[...]}(月〜金の基本時間割)
     actuals: {},         // 実績タブ: "YYYY-MM-DD" -> 学級ID -> [①〜⑥](null=予定入力からの自動判定のまま、文字列=手入力した教科、''=授業なし)
     annualSettings: defaultAnnualSettings() // 年間予定表(教員用/家庭用)にどこまでの情報を載せるか
@@ -1124,14 +1171,21 @@ function normalizeState(obj){
     }));
   }
   const isHex6 = v => typeof v==='string' && /^[0-9A-Fa-f]{6}$/.test(v);
-  if(!obj.colors || typeof obj.colors!=='object') obj.colors = { holiday:'D9D9D9', absent:ABSENT_DEFAULT_COLOR };
+  if(!obj.colors || typeof obj.colors!=='object') obj.colors = { holiday:'D9D9D9', absent:ABSENT_DEFAULT_COLOR, extra:EXTRA_DEFAULT_COLOR };
   else {
     if(!isHex6(obj.colors.holiday)) obj.colors.holiday = 'D9D9D9';
     if(!isHex6(obj.colors.absent)) obj.colors.absent = ABSENT_DEFAULT_COLOR;
     // 2026-12-03 ユーザー「excel出力したときの欠の網掛けが濃すぎる」: 以前の初めの値(BFBFBF・808080)のままなら薄い色にする。
     // 設定タブで自分で選んだ色はそのまま
     if(/^(BFBFBF|808080)$/i.test(obj.colors.absent)) obj.colors.absent = ABSENT_DEFAULT_COLOR;
+    if(!isHex6(obj.colors.extra)) obj.colors.extra = EXTRA_DEFAULT_COLOR; // 2026-12-03 追加(古いファイルには無い)
   }
+  // 基本の時間割(2026-12-03 追加。古いファイルには無いので初めの形を入れる)
+  if(!obj.basePeriods || typeof obj.basePeriods!=='object') obj.basePeriods = defaultBasePeriods();
+  [1,2,3,4,5].forEach(dow=>{
+    const a = obj.basePeriods[dow];
+    obj.basePeriods[dow] = [0,1,2,3,4,5].map(i=> (Array.isArray(a) && typeof a[i]==='string') ? a[i].trim() : defaultBasePeriods()[dow][i]);
+  });
   delete obj.extraHours; // 廃止した「その他(手入力)」欄のデータ。古いファイルから読み込んだ場合も取り除く
   if(!obj.mealCountOverrides || typeof obj.mealCountOverrides!=='object') obj.mealCountOverrides = {};
   else {
@@ -2157,6 +2211,9 @@ function closeSampleConfirmModal(){
 }
 function loadSampleDataInMemory(){
   state = generateSampleState();
+  // 見本の基本の時間割: 見本の授業はほとんど6時間なので、月〜金は6時間・水曜だけ5時間にする
+  // (水曜の⑥に授業がある日に「授業増」の色が付き、増加時数の数え方を試せる)
+  state.basePeriods = {1:['1','2','3','4','5','6'], 2:['1','2','3','4','5','6'], 3:['1','2','3','4','5',''], 4:['1','2','3','4','5','6'], 5:['1','2','3','4','5','6']};
   holidayCache = {};
   clearSelection();
   resetUndoHistory();
@@ -3017,7 +3074,8 @@ function renderAgenda(){
       } else {
         const periodDisabled = c.grade && !effSchoolDay[c.grade];
         const finalDis = (dis || (periodDisabled ? 'disabled' : ''));
-        const absentCls = (c.grade && val==='欠') ? 'period-absent' : '';
+        const absentCls = (c.grade && val==='欠') ? 'period-absent'
+          : (c.grade && isExtraPeriod(dow, Number(c.key.slice(-1))-1, val)) ? 'period-extra' : ''; // 授業増(基本の時間割にないコマ)
         const specialCls = (c.grade && val==='●') ? 'period-special' : ''; // ●は塗りつぶし丸で見た目が大きく圧迫感があるため、少し小さく表示する
         html += `<td class="cell ${gcls} ${memoCls} ${gsCls} ${periodDisabled?'noschool':''}" data-row="${d-1}" data-col="${colIdx}">`+
           `<input type="text" ${finalDis} class="${c.cls||''} ${absentCls} ${specialCls}" data-row="${d-1}" data-col="${colIdx}" data-key="${key}" data-field="${c.key}" `+
@@ -3088,6 +3146,16 @@ let selAnchor = null; // {row,col}
 let selFocus = null;
 let isDragging = false;
 
+// 授業のマスの「欠」「授業増」の色を、入力した内容に合わせて付け直す(表を描き直さずに済むように)
+function updatePeriodCellClass(inp){
+  const m = /^g([1234])p([1-6])$/.exec(inp.dataset.field||'');
+  if(!m) return;
+  const [y,mo,d] = (inp.dataset.key||'').split('-').map(Number);
+  const dow = new Date(y,mo-1,d).getDay();
+  const v = inp.value;
+  inp.classList.toggle('period-absent', v==='欠');
+  inp.classList.toggle('period-extra', v!=='欠' && isExtraPeriod(dow, Number(m[2])-1, v));
+}
 function attachGridHandlers(){
   const table = document.getElementById('gridTable');
   if(!table) return;
@@ -3102,6 +3170,7 @@ function attachGridHandlers(){
     captureUndoPoint();
     setFieldValue(key, field, val);
     markDirty();
+    updatePeriodCellClass(inp);
     if(/^g[1234]SchoolDay$/.test(field)){
       // 登校日チェックの切り替えは、その学年の時限欄の入力可否に影響するため再描画する
       renderAgenda();
@@ -4151,6 +4220,7 @@ function computeStatsForRange(monthList){
     periodTally: {1:{},2:{},3:{}},       // 学年別、コード別のコマ数集計(時数・集計タブのみで使用。特別支援学級は対象外)
     weekdaySchoolDays: {1:{},2:{},3:{}}, // 学年別、曜日別(0=日〜6=土)の登校日数
     periodByWeekday: {1:{},2:{},3:{}},   // 学年別、曜日別の①〜⑥それぞれの実施回数(6要素配列)
+    extraCount: {1:0,2:0,3:0},           // 学年別の増加時数(基本の時間割にないコマに入った授業の数。月〜金のみ)
     teacherEventDays: 0                  // 学校行事等(教員のみ・月間のみ/教員のみ・年間)が入力されている日数
   };
   monthList.forEach(({year,month})=>{
@@ -4171,6 +4241,7 @@ function computeStatsForRange(monthList){
         });
         if(!result.periodByWeekday[g][dow]) result.periodByWeekday[g][dow] = [0,0,0,0,0,0];
         arr.forEach((v,idx)=>{ if(v && v.trim()) result.periodByWeekday[g][dow][idx]++; });
+        arr.forEach((v,idx)=>{ if(isExtraPeriod(dow, idx, v)) result.extraCount[g]++; });
       });
       const lg = rec.lunch;
       [['1',lg.g1],['2',lg.g2],['3',lg.g3],['4',lg.g4]].forEach(([g,v])=>{
@@ -4943,6 +5014,16 @@ function renderStats(){
   html += '<button type="button" class="ghost tiny" id="btnAddEventHourEntry">＋ 項目を追加</button>';
   html += '</div>';
 
+  // 欠時数と増加時数(2026-12-03)
+  html += '<div class="panel"><h2>欠時数と増加時数</h2>';
+  html += '<p style="font-size:12.5px;color:var(--ink-soft);margin-top:0;">欠時数は、予定入力の授業のマスに「欠」と入れた数です。増加時数は、設定タブの「基本の時間割」で空欄のコマ(ふだん授業がないコマ)に授業を入れた数です(予定入力で色が付いているマス。土曜日・日曜日は数えません)。</p>';
+  html += '<table class="stats-table"><thead><tr><th></th>'+cols.map(c=>`<th>${c.label}</th>`).join('')+'</tr></thead><tbody>';
+  [1,2,3].forEach(g=>{
+    html += `<tr><td>${g}年　欠時数</td>`+cols.map(c=>`<td${c.total?' class="stats-total"':''}>${c.s.periodTally[g]['欠']||0}</td>`).join('')+'</tr>';
+    html += `<tr><td>${g}年　増加時数</td>`+cols.map(c=>`<td${c.total?' class="stats-total"':''}>${c.s.extraCount[g]||0}</td>`).join('')+'</tr>';
+  });
+  html += '</tbody></table></div>';
+
   // 授業日課の内訳(コマ数)
   html += '<div class="panel"><h2>授業日課の内訳(コマ数)</h2>';
   [1,2,3].forEach(g=>{
@@ -5195,6 +5276,30 @@ function fitPreviewCells(wrapId){
 }
 
 //////////////////////// 設定タブ ////////////////////////
+// 基本の時間割(曜日ごとのコマ)の入力表
+function renderBasePeriodsSettings(){
+  const wrap = document.getElementById('basePeriodsInputs');
+  if(!wrap) return;
+  const labels = ['日','月','火','水','木','金','土'];
+  let html = '<table class="baf-period-table"><thead><tr><th></th><th>①</th><th>②</th><th>③</th><th>④</th><th>⑤</th><th>⑥</th></tr></thead><tbody>';
+  [1,2,3,4,5].forEach(dow=>{
+    html += `<tr><td class="baf-dow-label">${labels[dow]}</td>`;
+    for(let i=0;i<6;i++){
+      html += `<td><input type="text" class="baf-period-input base-period-input" data-dow="${dow}" data-idx="${i}" list="dl-period" value="${escapeHtml(state.basePeriods[dow][i]||'')}" ${editUnlocked?'':'disabled'}></td>`;
+    }
+    html += '</tr>';
+  });
+  html += '</tbody></table>';
+  wrap.innerHTML = html;
+  wrap.querySelectorAll('.base-period-input').forEach(inp=>{
+    inp.addEventListener('change', ()=>{
+      if(!editUnlocked) return;
+      state.basePeriods[inp.dataset.dow][Number(inp.dataset.idx)] = inp.value.trim();
+      markDirty();
+      renderAgenda(); // 予定入力の授業増の色を付け直す
+    });
+  });
+}
 function renderSettingsTab(){
   updateFileVersionInfo();
   document.getElementById('setSchoolName').value = state.meta.schoolName || '';
@@ -5208,6 +5313,8 @@ function renderSettingsTab(){
   document.getElementById('importPrevYearMsg').textContent = '';
   document.getElementById('setColorHoliday').value = '#'+state.colors.holiday;
   document.getElementById('setColorAbsent').value = '#'+state.colors.absent;
+  document.getElementById('setColorExtra').value = '#'+(state.colors.extra || EXTRA_DEFAULT_COLOR);
+  renderBasePeriodsSettings();
   renderHolidayList();
   renderHolidayOverrideList();
   populateTermSelect('setTerm2Start', state.meta.term2StartMonth);
@@ -5223,7 +5330,7 @@ function renderSettingsTab(){
   ['setSchoolName','setVersionLabelMonthly','setVersionLabelAnnual','setFiscalYear','setTerm2Start','setTerm3Start',
    'setSupportClassEnabled','setClassCountG1','setClassCountG2','setClassCountG3',
    'presetClub','presetLunch','presetPeriod','presetWeeklyDuty',
-   'btnImportPrevYearEvents','setColorHoliday','setColorAbsent','btnResetColors',
+   'btnImportPrevYearEvents','setColorHoliday','setColorAbsent','setColorExtra','btnResetColors',
    'holidayOvrDate','holidayOvrType','holidayOvrLabel','btnHolidayOvrSave',
    'printCountDate','printCountTarget','printCountWho','printCountNum','printCountNote','btnPrintCountSave'].forEach(id=>{
     const el = document.getElementById(id);
@@ -5648,6 +5755,7 @@ document.getElementById('btnHolidayOvrSave').addEventListener('click', ()=>{
 document.getElementById('helpBody').innerHTML = `
   <h4>更新履歴</h4>
   <ul class="changelog">
+    <li><strong>2026-12-03</strong>: 設定タブに「基本の時間割(曜日ごとのコマ)」を追加しました。予定入力で、ふだん授業がないコマに授業を入れると、そのマスに明るい黄色が付きます。「時数・集計」タブに「欠時数と増加時数」の表を追加しました(土日は数えません)。「欠」の網掛けを薄くしたので、「欠」の文字を黒っぽい色にしました(背景の明るさで自動)。</li>
     <li><strong>2026-12-03</strong>: 授業「欠」の網掛けの色を薄くしました(Excelで濃すぎたため)。設定タブで色を変えていない場合は、自動で薄い色になります。月間予定表のExcelで、何日か続く週番の欄を縦書きにしました。</li>
     <li><strong>2026-12-03</strong>: 月間予定表のExcelで、「メモも出力に含める」にしたときのメモを、改行したとおりに出すようにしました。長いメモは縮小せずに折り返し、行の高さを広げます。画面の月間予定表の下のメモも改行して出します。</li>
     <li><strong>2026-12-03</strong>: 画面の上の部分を3段から2段にしました(1段目がタイトルと保存・編集するなどのボタン、2段目が予定入力などのタブ)。上下にスクロールしても、2段とも隠れません。長い学校名・ファイル名は「…」で縮めて出します(マウスを乗せると全部見えます)。</li>
@@ -5836,8 +5944,10 @@ document.getElementById('helpBody').innerHTML = `
   <ul>
     <li>授業日数・授業週数(4月〜3月の月ごと、学期ごと、年間計)。授業週数は、登校日が1日でもある週を1週と数えた値と、授業日数÷5で換算した値の2通りを表示します。月をまたぐ週は、その週の最初の登校日がある月・学期に数えます。</li>
     <li>学校行事の回数(授業枠(①〜⑥)に入力された「行」の合計時数、教員のみの内容がある日数)。授業枠に記録されない行事の時数は、名称と時数を自由入力すると年間計に合算されます。</li>
+    <li>欠時数と増加時数(学年ごと)。欠時数は授業のマスに「欠」と入れた数、増加時数は、設定タブの「基本の時間割(曜日ごとのコマ)」で空欄のコマ(ふだん授業がないコマ)に授業を入れた数です。予定入力では、増加になるマスに明るい黄色が付きます。土曜日・日曜日の授業は増加時数に数えません。</li>
     <li>授業日課の内訳(①〜⑥時限に入力した「道」「総」「学」「1」〜「6」などの記号ごとのコマ数)</li>
   </ul>
+  <p>基本の時間割は、設定タブで月〜金の①〜⑥に、ふだん入る記号(1〜6・道・総 など)を書いておきます。空欄にしたコマが「ふだん授業がないコマ」です。「登校日へまとめて入力」を開いたときの初めの形にも使います。授業増のマスの色は、設定タブの「表示の色」で変えられます。</p>
   <p>選択した月の数値と、年度全体の累計を並べて表示します。</p>
 
   <h4>ファイルの保存</h4>
@@ -6328,6 +6438,12 @@ document.getElementById('setColorHoliday').addEventListener('input', (e)=>{
   applyColorSettings();
   markDirty();
 });
+document.getElementById('setColorExtra').addEventListener('input', (e)=>{
+  if(!editUnlocked) return;
+  state.colors.extra = e.target.value.replace('#','').toUpperCase();
+  applyColorSettings();
+  markDirty();
+});
 document.getElementById('setColorAbsent').addEventListener('input', (e)=>{
   if(!editUnlocked) return;
   state.colors.absent = e.target.value.replace('#','').toUpperCase();
@@ -6336,7 +6452,7 @@ document.getElementById('setColorAbsent').addEventListener('input', (e)=>{
 });
 document.getElementById('btnResetColors').addEventListener('click', ()=>{
   if(!editUnlocked) return;
-  state.colors = { holiday:'D9D9D9', absent:ABSENT_DEFAULT_COLOR };
+  state.colors = { holiday:'D9D9D9', absent:ABSENT_DEFAULT_COLOR, extra:EXTRA_DEFAULT_COLOR };
   applyColorSettings();
   markDirty();
   renderSettingsTab();
@@ -6771,7 +6887,7 @@ function renderBafPeriodsTable(){
   order.forEach(dow=>{
     html += `<tr><td class="baf-dow-label">${BAF_DOW_LABELS[dow]}</td>`;
     for(let i=0;i<6;i++){
-      const v = BAF_WEEKDAY_DEFAULTS[dow][i] || '';
+      const v = (dow>=1 && dow<=5 && state.basePeriods ? state.basePeriods[dow][i] : BAF_WEEKDAY_DEFAULTS[dow][i]) || ''; // 月〜金は設定タブの基本の時間割
       html += `<td><input type="text" class="baf-period-input" data-dow="${dow}" data-idx="${i}" list="dl-period" value="${escapeHtml(v)}"></td>`;
     }
     html += '</tr>';

@@ -325,3 +325,14 @@ Excel出力の関数(`exportTeacherMonthlyXlsx`等)は内部で`downloadBytes(by
 - 週番の縦書き: `buildXlsxStyles` の最後で、`WEEKLY_VERT_SOURCES` に並べた書式(中央・休日・登校日でない日 × ふつう・右太線・右下太線)を写し、`textRotation="255"`(縦書き)を足して 60番から付け足す(`cellXfs` の数も自動で合わせる)。`xstyleToWeeklyVert(s)` で番号を変える。2日以上続いて結合した週番のマスだけ縦書き(1日だけのマスは横のまま)。
 - 注意: `cellXfs` の0番は `<xf .../>`(閉じタグなし)。書式を数えるときは両方の形を数える。
 - このPCの Excel で開いて PDF にし、縦書き・罫線・網掛けを確かめた。
+
+## 基本の時間割・授業増・増加時数(2026-12-03)
+
+- ユーザー: 「基本の時間割以外の時間に授業が入った場合に「予定入力」のセルについては明るめの色をつけてわかるようにしたい。欠と同様に、そこについてもいくつ追加時間コマがあるのか集計したい。(欠→欠時数、授業増→増加時数)」。
+- ユーザーと決めたこと: 基本の時間割は設定タブで曜日ごとのコマを決める(初めの形は以前の「登校日へまとめて入力」の形)。土日の授業は数えない。
+- データ: `state.basePeriods = {1:[①〜⑥],...,5:[...]}`(1=月〜5=金、空文字=ふだん授業がないコマ)。`defaultBasePeriods()`、`normalizeState` で古いファイルに足す。
+- 判定: `isExtraPeriod(dow, idx, val)` = 月〜金・基本が空欄・値が空でも「欠」でもない。予定入力のマスに `period-extra`(色は `state.colors.extra`、初めは `EXTRA_DEFAULT_COLOR`=FFE680。設定タブで変更可)。入力したら `updatePeriodCellClass` で表を描き直さずに色を付け直す。
+- 集計: `computeStatsForRange` の `extraCount`(学年別)。時数・集計タブの「欠時数と増加時数」(欠時数は `periodTally[g]['欠']`)。Excel には色を出さない(画面だけ)。
+- 「登校日へまとめて入力」(`renderBafPeriodsTable`)は、月〜金の初めの形を `state.basePeriods` から取る(土日は今までどおり空)。
+- 見本データ: 基本の時間割を月〜金6時間・水曜5時間にした(水曜の⑥が授業増になり、試せる)。
+- ついでに: 「欠」の色を薄くしたので白い文字が読めなかった。`inkForBg` で背景の明るさから文字色(`--absent-ink`)を決める。
