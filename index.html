@@ -238,6 +238,18 @@
   .ev-panel-head{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line);}
   .ev-panel-head h3{margin:0;font-size:14.5px;}
   .ev-panel-body{overflow-y:auto;padding:10px 12px;flex:1;}
+  /* あとで入れることのメモ(2026-12-03) */
+  .later-btn{font-size:13px;padding:5px 12px;}
+  .later-btn .later-count{display:inline-block;min-width:18px;margin-left:4px;padding:0 5px;border-radius:9px;background:var(--accent);color:#fff;font-size:11.5px;}
+  .later-btn .later-count.now{background:#c0392b;}
+  .later-panel{border:1px solid var(--line);border-radius:6px;background:#fffdf3;padding:10px 12px;margin:0 0 10px;}
+  .later-panel h3{font-size:14px;margin:0 0 4px;}
+  .later-panel .later-row{display:flex;align-items:center;gap:6px;padding:3px 0;border-bottom:1px dashed #e5e0c8;}
+  .later-panel .later-row input[type=text]{flex:1;min-width:120px;font-size:13.5px;padding:4px 6px;}
+  .later-panel .later-row.done input[type=text]{text-decoration:line-through;color:var(--ink-soft);}
+  .later-panel .later-row.now{background:#fff1d6;}
+  .later-panel .later-now{font-size:11.5px;font-weight:600;color:#c0392b;white-space:nowrap;}
+  .later-panel select{font-size:13px;padding:3px;}
   .ev-add-btn{display:block;width:100%;margin:2px 0 8px;padding:9px 10px;font-size:14px;font-weight:600;color:var(--accent);background:#fff;border:2px dashed var(--accent);border-radius:6px;cursor:pointer;}
   .ev-add-btn:hover:not(:disabled){background:var(--accent-soft);}
   .ev-item{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;border:1px solid var(--line);border-radius:6px;padding:6px 8px;margin-bottom:6px;}
@@ -454,10 +466,12 @@
           <input type="text" id="scheduleSearchInput" placeholder="検索(例: 体育祭)" style="font-size:13px;padding:5px 8px;width:160px;">
           <div id="scheduleSearchResults" class="search-results"></div>
         </div>
+        <button id="btnLaterNotes" class="later-btn" title="今は入れられないけれど、あとで入れなければならないことのメモ">📝 あとで入れること</button>
         <div class="spacer"></div>
         <button id="btnBulkAttendFill" class="ghost tiny" style="font-size:12px;padding:5px 10px;">登校日へまとめて入力</button>
         <button id="btnResetWidths" class="ghost tiny" style="font-size:12px;padding:5px 10px;">列幅をリセット</button>
       </div>
+      <div id="laterNotesPanel" class="later-panel" hidden></div>
       <div class="grid-topscroll" id="gridTopScroll"><div id="gridTopScrollInner"></div></div>
       <div class="grid-wrap" id="gridWrap"></div>
     </div>
@@ -1013,7 +1027,7 @@
 // 同じ日に複数回更新した場合に見分けがつくよう、時刻まで含める。
 // 画面右上のバッジに表示するほか、保存時にデータファイルのmetaにも書き込まれるため、
 // 「このファイルはいつの時点のアプリで保存されたか」も後から確認できる。
-const APP_VERSION = '2026-12-03 16:00';
+const APP_VERSION = '2026-12-03 17:00';
 
 const DOW = ['日','月','火','水','木','金','土'];
 
@@ -1112,6 +1126,7 @@ function emptyState(){
     colors:{ holiday:'D9D9D9', absent:ABSENT_DEFAULT_COLOR, extra:EXTRA_DEFAULT_COLOR }, // 土日祝の網掛け色・欠セルの色(6桁HEX、#なし)。設定タブで変更可
     mealCountOverrides:{}, // "YYYY-MM-DD" -> {g1:bool,g2:bool,g3:bool} 宿泊行事等で給食○ではないが喫食したものとして数える例外(時数・集計タブの一覧から設定)
     printCounts:[],      // 印刷部数の履歴ログ。{id, date:"YYYY-MM-DD", target:'staff'|'student', staffName:'', count:0, note:''}
+    laterNotes:[],       // あとで入れることのメモ(予定入力タブ)。{id, text, month:1〜12 または 0(未定), done:bool}(2026-12-03)
     eventHourEntries:[], // 授業枠に載らない行事の時数を自由記述で手入力する一覧。{id, label:'', hours:0}(時数・集計タブの「学校行事の回数」に合算)
     editLog:[],          // 編集の記録。誰が・いつ編集したかだけ。{by, start, end}(ISO文字列)。新しい順に200件まで(共通ルール)
     editLock:{ active:false, since:null, by:'', session:'' }, // 職場サーバー等で共有した場合の簡易ロック表示用。編集モード中は自動保存のたびにsinceを更新し、一定時間更新がなければ失効扱いにする
@@ -1211,6 +1226,13 @@ function normalizeState(obj){
       note: typeof p.note==='string' ? p.note : ''
     }));
   }
+  // あとで入れることのメモ(2026-12-03 追加。古いファイルには無い)
+  obj.laterNotes = (Array.isArray(obj.laterNotes) ? obj.laterNotes : []).filter(n=>n && typeof n==='object').map(n=>({
+    id: n.id || genId(),
+    text: typeof n.text==='string' ? n.text : '',
+    month: (Number.isInteger(n.month) && n.month>=1 && n.month<=12) ? n.month : 0,
+    done: !!n.done
+  }));
   if(!Array.isArray(obj.eventHourEntries)) obj.eventHourEntries = [];
   else {
     obj.eventHourEntries = obj.eventHourEntries.filter(e=>e && typeof e==='object').map(e=>({
@@ -2060,6 +2082,13 @@ function generateSampleState(){
     { by:'見本 花子', start:'2026-04-03T10:12:00+09:00', end:'2026-04-03T11:02:00+09:00' }
   ];
   s.meta.fiscalYear = 2026;
+  // 「あとで入れること」の見本
+  s.laterNotes = [
+    { id:'smp1', text:'内科検診(学校医さんと日程調整してから)', month:4, done:false },
+    { id:'smp2', text:'校内委員会(ほかの予定が決まってから、空いている日に入れる)', month:0, done:false },
+    { id:'smp3', text:'修学旅行の説明会(旅行会社の連絡待ち)', month:6, done:false },
+    { id:'smp4', text:'避難訓練の日を消防署に確認', month:4, done:true }
+  ];
   const Y = 2026;
   const day = (m,d) => dkey(Y + (m>=4?0:1), m, d);
 
@@ -2558,6 +2587,7 @@ async function createNewYearFile(){
     });
     if(Array.isArray(obj.printCounts)) obj.printCounts = obj.printCounts.filter(x=> !x.date || x.date >= `${ny}-04-01`);
     obj.eventHourEntries = [];               // 行事の時数の手入力は年度ごと
+    obj.laterNotes = (obj.laterNotes||[]).filter(n=>!n.done); // あとで入れることは、済んでいないものだけ引き継ぐ
     obj.meta.fiscalYear = ny;
     obj.meta.versionLabelMonthly = ''; obj.meta.versionLabelAnnual = '';
     delete obj.meta.savedAt;
@@ -2973,6 +3003,7 @@ function currentPreviewYM(){
 let gridDayKeys = []; // rowIndex -> dateKey, for current month
 
 function renderAgenda(){
+  renderLaterNotes(); // あとで入れることのメモ(表示中の月の分を目立たせるため)
   const {year,month} = currentSelectedYM();
   document.getElementById('fyDisplay').textContent = state.meta.fiscalYear;
   const dim = daysInMonth(year,month);
@@ -5277,6 +5308,84 @@ function fitPreviewCells(wrapId){
   });
 }
 
+//////////////////////// あとで入れることのメモ(予定入力タブ、2026-12-03) ////////////////////////
+// ユーザー: 「今は入れられないけど、後々入れなくてはいけない内容などをメモしておく機能が欲しい」
+// (例: 検診は年度初めに近づかないと入れられない、校内委員会はほかの予定を全部決めてから間に入れたい)。
+// 「候補から選ぶ」(行事の名前を貯めておくもの)とは別に、やることの覚え書きとして持つ。月(目安)を付けられ、
+// 予定入力で表示している月の分は「この月」と目立たせる。データのファイルに入るので、ほかの先生にも見える。
+let laterNotesOpen = false;
+try{ laterNotesOpen = localStorage.getItem('eventapp_laterNotesOpen')==='1'; }catch(e){}
+let laterShowDone = false;
+const LATER_MONTHS = [4,5,6,7,8,9,10,11,12,1,2,3];
+function laterMonthOptions(sel){
+  return `<option value="0"${sel?'':' selected'}>時期未定</option>` + LATER_MONTHS.map(m=>`<option value="${m}"${sel===m?' selected':''}>${m}月ごろ</option>`).join('');
+}
+function renderLaterNotes(){
+  const btn = document.getElementById('btnLaterNotes');
+  const panel = document.getElementById('laterNotesPanel');
+  if(!btn || !panel) return;
+  const notes = state.laterNotes || [];
+  const {month} = currentSelectedYM();
+  const open = notes.filter(n=>!n.done);
+  const nowCount = open.filter(n=>n.month===month).length;
+  btn.innerHTML = `📝 あとで入れること${open.length?`<span class="later-count${nowCount?' now':''}" title="${nowCount?`この月の分が${nowCount}件あります`:''}">${open.length}</span>`:''}`;
+  panel.hidden = !laterNotesOpen;
+  if(!laterNotesOpen) return;
+  const dis = editUnlocked ? '' : 'disabled';
+  // 並び: 済んでいないもの → 時期の早い順(4月→3月、時期未定は最後) → 入れた順
+  const order = m => m===0 ? 99 : LATER_MONTHS.indexOf(m);
+  const list = notes.map((n,i)=>({n,i})).filter(x=> laterShowDone || !x.n.done)
+    .sort((a,b)=> (a.n.done-b.n.done) || (order(a.n.month)-order(b.n.month)) || (a.i-b.i)).map(x=>x.n);
+  let html = `<h3>📝 あとで入れること</h3>
+    <p class="ev-note" style="margin:0 0 6px;">今は入れられないけれど、あとで予定に入れなければならないことのメモです(例: 検診は日程が決まってから、校内委員会はほかの予定が決まってから)。時期を選んでおくと、その月を表示したときに「この月」と出ます。入れ終わったら「済」にチェックします。</p>`;
+  if(!list.length) html += `<p class="ev-note">${notes.length ? 'まだ済んでいないメモはありません。' : 'まだメモはありません。'}</p>`;
+  list.forEach(n=>{
+    const now = !n.done && n.month===month;
+    html += `<div class="later-row${n.done?' done':''}${now?' now':''}">
+      <label title="予定に入れ終わったらチェック" style="white-space:nowrap;font-size:12.5px;"><input type="checkbox" class="later-done" data-id="${n.id}" ${n.done?'checked':''} ${dis}> 済</label>
+      <input type="text" class="later-text" data-id="${n.id}" value="${escapeHtml(n.text)}" ${dis}>
+      <select class="later-month" data-id="${n.id}" ${dis}>${laterMonthOptions(n.month)}</select>
+      ${now?'<span class="later-now">この月</span>':''}
+      <button type="button" class="ghost tiny danger later-del" data-id="${n.id}" title="このメモを消す" ${dis}>✕</button>
+    </div>`;
+  });
+  html += `<div class="later-row" style="border-bottom:none;margin-top:6px;">
+      <input type="text" id="laterNewText" placeholder="例: 内科検診(学校医さんと日程を相談してから)" ${dis}>
+      <select id="laterNewMonth" ${dis}>${laterMonthOptions(0)}</select>
+      <button type="button" class="primary" id="laterAdd" ${dis}>メモを追加</button>
+    </div>
+    <label style="font-size:12.5px;color:var(--ink-soft);"><input type="checkbox" id="laterShowDone" ${laterShowDone?'checked':''}> 済んだものも表示する</label>
+    ${editUnlocked?'':'<span class="ev-note" style="margin-left:10px;">メモを書くには、上の「編集する」を押してください。</span>'}`;
+  panel.innerHTML = html;
+
+  const find = id => state.laterNotes.find(x=>x.id===id);
+  // (Ctrl+Z の「元に戻す」は日ごとの予定だけが対象なので、メモは対象外。消すときは確認を出す)
+  const change = (fn)=>{ if(!editUnlocked) return; fn(); markDirty(); renderLaterNotes(); };
+  panel.querySelectorAll('.later-done').forEach(el=> el.addEventListener('change', ()=> change(()=>{ const n=find(el.dataset.id); if(n) n.done = el.checked; })));
+  panel.querySelectorAll('.later-text').forEach(el=> el.addEventListener('change', ()=> change(()=>{ const n=find(el.dataset.id); if(n) n.text = el.value.trim(); })));
+  panel.querySelectorAll('.later-month').forEach(el=> el.addEventListener('change', ()=> change(()=>{ const n=find(el.dataset.id); if(n) n.month = Number(el.value); })));
+  panel.querySelectorAll('.later-del').forEach(el=> el.addEventListener('click', ()=>{
+    const n = find(el.dataset.id); if(!n) return;
+    if(!confirm(`メモ「${n.text||'(空)'}」を消します。よろしいですか？\n(予定に入れ終わったときは、消さずに「済」にチェックすることもできます)`)) return;
+    change(()=>{ state.laterNotes = state.laterNotes.filter(x=>x.id!==n.id); });
+  }));
+  const add = ()=>{
+    const t = document.getElementById('laterNewText');
+    const text = t.value.trim();
+    if(!text){ t.focus(); return; }
+    change(()=>{ state.laterNotes.push({ id:genId(), text, month:Number(document.getElementById('laterNewMonth').value), done:false }); });
+    const t2 = document.getElementById('laterNewText'); if(t2) t2.focus();
+  };
+  document.getElementById('laterAdd').addEventListener('click', add);
+  document.getElementById('laterNewText').addEventListener('keydown', e=>{ if(e.key==='Enter' && !e.isComposing){ e.preventDefault(); add(); } });
+  document.getElementById('laterShowDone').addEventListener('change', e=>{ laterShowDone = e.target.checked; renderLaterNotes(); });
+}
+document.getElementById('btnLaterNotes').addEventListener('click', ()=>{
+  laterNotesOpen = !laterNotesOpen;
+  try{ localStorage.setItem('eventapp_laterNotesOpen', laterNotesOpen?'1':'0'); }catch(e){}
+  renderLaterNotes();
+});
+
 //////////////////////// 設定タブ ////////////////////////
 // 基本の時間割(曜日ごとのコマ)の入力表
 function renderBasePeriodsSettings(){
@@ -5757,6 +5866,7 @@ document.getElementById('btnHolidayOvrSave').addEventListener('click', ()=>{
 document.getElementById('helpBody').innerHTML = `
   <h4>更新履歴</h4>
   <ul class="changelog">
+    <li><strong>2026-12-03</strong>: 予定入力タブに「📝 あとで入れること」を追加しました。今は入れられないけれど、あとで予定に入れなければならないこと(検診の日程、ほかの予定が決まってから入れる会議など)をメモしておけます。時期(○月ごろ)を選んでおくと、その月を表示したときに「この月」と出ます。入れ終わったら「済」にチェックします。メモはデータのファイルに保存され、ほかの先生にも見えます。</li>
     <li><strong>2026-12-03</strong>: 右側のパネルの「＋ 行事を足す」を、枠の付いた大きなボタン「＋ この日に行事を追加する」にしました。</li>
     <li><strong>2026-12-03</strong>: 設定タブに「基本の時間割(曜日ごとのコマ)」を追加しました。予定入力で、ふだん授業がないコマに授業を入れると、そのマスに明るい黄色が付きます。「時数・集計」タブに「欠時数と増加時数」の表を追加しました(土日は数えません)。「欠」の網掛けを薄くしたので、「欠」の文字を黒っぽい色にしました(背景の明るさで自動)。</li>
     <li><strong>2026-12-03</strong>: 授業「欠」の網掛けの色を薄くしました(Excelで濃すぎたため)。設定タブで色を変えていない場合は、自動で薄い色になります。月間予定表のExcelで、何日か続く週番の欄を縦書きにしました。</li>
@@ -5915,6 +6025,7 @@ document.getElementById('helpBody').innerHTML = `
     <li>「放課後」欄も、空欄のまま=「活動あり」として扱われます。活動がない日や、時刻の決まりがある日だけ入力してください。候補は「×」「部活×」「校庭×」と、下の段で時刻を選んで押す「○以降」(例: 15:00以降)・「再○以降」(例: 再15:00以降)です。自由な文章の入力もできます。</li>
     <li>保護者が来校する行事(授業参観・保護者会など)は、右側のパネルで、その行事の「保護者来校」にチェックします。家庭用の年間予定表・月間予定表(画面・Excel)で、その行事だけが太字・1.2倍の大きさになります。予定入力の表では太字で表示されます。教員のみの行事には付けられません。</li>
     <li>何時間目の行事かを月間予定表に出したいときは、右側のパネルで、その行事の「時限(月間だけに表示)」の①〜⑥を押します。行事名の頭に「①②始業式」のように付き、月間予定表にはそのまま、年間予定表(画面・Excel)では頭の①〜⑥を除いて「始業式」と出ます(もう一度押すと外れます。行事名に直接「①②」と打ち込んでも同じです。行事名の途中の丸数字は消えません)。</li>
+    <li>「📝 あとで入れること」ボタンで、今は入れられないけれど、あとで予定に入れなければならないことのメモを開けます(もう一度押すと閉じます)。内容と時期(○月ごろ・時期未定)を書いて「メモを追加」を押します。表示している月の分は「この月」と出て、ボタンの数字が赤くなります。予定に入れ終わったら「済」にチェックします(「済んだものも表示する」で見られます)。メモはデータのファイルに保存されるので、ほかの先生にも見えます。新しい年度のファイルを作るときは、済んでいないメモだけ引き継ぎます。</li>
     <li>右側のパネルでは、「＋ この日に行事を追加する」で行事を増やし、✕で消せます。▲▼で順番を変えられます(月間予定表・Excel でも、その順に並びます)。何もしなければ「全体・年間 → 全体・月間 → 教員のみ・年間 → 教員のみ・月間」の順で、「基本の順に並べる」でこの順に戻せます。「候補から選ぶ」の横の「隠す」で候補の一覧をたためます(「表示する」でまた出ます。パソコンごとに覚えます)。横にスクロールしても、左の「日・曜・学校行事等」は残ります(スクロールしている間は、学校行事等の欄が狭くなります)。入力やチェックを変えると、すぐに保存の対象になります(すぐなら Ctrl+Z で元に戻せます)。「候補から選ぶ」で、日程が決まっていない行事などをあらかじめ候補にしておき、日程が決まったら「選択」でその日に入れられます(「月間」の行事として入るので、必要ならチェックを変えてください)。行事の「候補に追加」で候補に登録できます。候補は削除するまで残り、複数の日で繰り返し使えます(一度選んだ候補は既定では一覧から隠れますが、「使用済みを隠す」のチェックを外せば薄い表示で確認でき、使用回数も分かります)。</li>
     <li>「設定」タブの年度の下にある「(前年度)の行事を候補に追加」ボタンを押すと、前年度分の学校行事等(年間・月間・教員のみのすべて)に入力済みの内容をまとめて候補に登録できます。年度を切り替えて新しい年度の予定を組む際に便利です(既にある候補と同じ内容は追加されません)。祝日(国民の祝日)の日は対象外です。1つの欄に複数の行事が全角スペース区切りで入っている場合(例:「朝礼　一斉委員会」)は、項目ごとに別々の候補として登録されます。</li>
     <li>列の並びは元のExcel(4月職・4月生シート)を基本にしつつ、上記の欄を追加しています。「給食」の右にある「登校日」列は、学年ごとに登校日かどうかを判定するためのチェックボックスです(このアプリで追加した列です)。</li>
