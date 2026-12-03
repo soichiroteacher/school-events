@@ -359,3 +359,11 @@ Excel出力の関数(`exportTeacherMonthlyXlsx`等)は内部で`downloadBytes(by
   - 画面が描き直されたら(`attachTopScrolls` と同じ MutationObserver)合わせ直す。
   - 1366×768 で、予定入力・月間(教員用/家庭用)・年間予定表のページの高さが画面と同じになることを確かめた。実績タブは下に表が続くので、ページも動く。
   - 印刷では `max-height` と `overflow` を外す(`@media print`)。
+
+## 月間予定表の2重スクロールの続き(2026-12-03)
+
+- ユーザー: 「月間が二重のままです」。教員用は、表の下のメモ一覧が枠の外にあり、ページも動いていた。
+- メモ一覧(`.preview-memolist`)を `.preview-scroll` の中(表のすぐ下)に移した。横にスクロールしても左に残るよう `position:sticky; left:0`(幅は枠の見えている幅)。
+- `fitGridHeight` は `fitScrollBoxesOnce` を2回呼ぶ(家庭用は表と翌月の予定が横に並ぶので、1回目は隣がまだ長く「下に続きがある」と見えてしまう)。子の下の margin も数える。
+- 高さ合わせを MutationObserver の `requestAnimationFrame`(画面が隠れていると止まる)から切り離し、`setTimeout` で動かす。
+- 1366×768 で、月間(教員用・家庭用)の12か月すべて・年間予定表・予定入力で、ページの高さが画面と同じになることを確かめた。

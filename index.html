@@ -353,7 +353,7 @@
   .pv-annual{font-weight:700;}
   .pv-parent{font-weight:700;font-size:1.2em;} /* 家庭用: 保護者が来校する行事(2026-10-30) */
   .pv-meetingnote{color:#3949ab;font-style:italic;}
-  .preview-memolist{margin-top:14px;font-size:12.5px;}
+  .preview-memolist{margin-top:14px;font-size:12.5px;position:sticky;left:0;padding:0 8px 8px;box-sizing:border-box;}
   .preview-memolist h4{font-size:13px;color:var(--accent);margin:0 0 6px;}
   .preview-memolist table{border-collapse:collapse;width:100%;}
   .preview-memolist td{border-bottom:1px solid var(--line-soft);padding:4px 8px;vertical-align:top;font-size:12.5px;}
@@ -1029,7 +1029,7 @@
 // 同じ日に複数回更新した場合に見分けがつくよう、時刻まで含める。
 // 画面右上のバッジに表示するほか、保存時にデータファイルのmetaにも書き込まれるため、
 // 「このファイルはいつの時点のアプリで保存されたか」も後から確認できる。
-const APP_VERSION = '2026-12-03 19:00';
+const APP_VERSION = '2026-12-03 19:30';
 
 const DOW = ['日','月','火','水','木','金','土'];
 
@@ -2761,6 +2761,17 @@ setInterval(refreshFromDisk, 60*1000);
 // .next-month-box は家庭用の月間予定表の右側の「翌月の予定」(表と並んでいるので、同じ高さまでにして中で動かす)
 const FIT_BOX_SELECTOR = '#gridWrap, .preview-scroll, .ag-scroll, .next-month-box';
 function fitGridHeight(){
+  // 2回測る: 横に並んだ枠(家庭用の月間予定表と翌月の予定)は、1回目では隣がまだ長いままで「下に続きがある」と見えてしまうため
+  fitScrollBoxesOnce();
+  const fitted = fitScrollBoxesOnce();
+  // 見積もりきれない余白(枠の線など)で、まだページが少しはみ出していたら、その分だけ縮める。
+  // (はみ出していないときは何もしないので、合わせ直すたびに縮むことはない)
+  const over = document.documentElement.scrollHeight - window.innerHeight;
+  if(over > 0 && over <= 40){
+    fitted.forEach(box=>{ const h = parseFloat(box.style.maxHeight) - over; if(h >= 260) box.style.maxHeight = h + 'px'; });
+  }
+}
+function fitScrollBoxesOnce(){
   const fitted = []; // 中身の続きがなく、画面にぴったり収めたい表
   document.querySelectorAll(FIT_BOX_SELECTOR).forEach(box=>{
     if(!box.offsetParent) return; // 隠れているタブの表は測れない(表示したときに合わせる)
@@ -2771,7 +2782,7 @@ function fitGridHeight(){
     // main は画面の下まで引き伸ばされることがあるので、main の下端ではなく、中身の一番下(子の下端)+ 下の余白で測る
     // (main の下端で測ると、合わせるたびに少しずつ縮んでしまう)
     let contentBottom = r.bottom;
-    for(const ch of main.children){ if(ch.offsetParent) contentBottom = Math.max(contentBottom, ch.getBoundingClientRect().bottom); }
+    for(const ch of main.children){ if(ch.offsetParent) contentBottom = Math.max(contentBottom, ch.getBoundingClientRect().bottom + (parseFloat(getComputedStyle(ch).marginBottom) || 0)); } // 下の外側の余白(margin)も含める
     contentBottom += parseFloat(getComputedStyle(main).paddingBottom) || 0;
     const below = Math.max(0, contentBottom - r.bottom);
     const pad = below < 130 ? below : 20; // 余白や短い説明文だけなら、それも含めて画面に収める
@@ -2779,12 +2790,7 @@ function fitGridHeight(){
     if(box.style.maxHeight !== h + 'px') box.style.maxHeight = h + 'px';
     if(below < 130) fitted.push(box);
   });
-  // 見積もりきれない余白(枠の線など)で、まだページが少しはみ出していたら、その分だけ縮める。
-  // (はみ出していないときは何もしないので、合わせ直すたびに縮むことはない)
-  const over = document.documentElement.scrollHeight - window.innerHeight;
-  if(over > 0 && over <= 40){
-    fitted.forEach(box=>{ const h = parseFloat(box.style.maxHeight) - over; if(h >= 260) box.style.maxHeight = h + 'px'; });
-  }
+  return fitted;
 }
 window.addEventListener('resize', fitGridHeight);
 if(window.ResizeObserver){
@@ -4189,8 +4195,11 @@ function renderMonthlyPreview(opts){
     html += '</tr>';
     if(opts.audience==='teacher' && rec.memo){ memoRows.push({d, dow, memo:rec.memo}); }
   }
-  html += '</tbody></table></div>';
+  html += '</tbody></table>';
 
+  // メモの一覧は、表と同じスクロールの枠の中(表のすぐ下)に入れる。
+  // 枠の外に置くと、表の中とページの上下スクロールが2重になるため(2026-12-03 ユーザー「月間が二重のままです」)。
+  // 横にスクロールしても左に残るよう、sticky で左に固定する(幅は枠の見えている幅)
   if(memoRows.length){
     html += '<div class="preview-memolist"><h4>日ごとのメモ(根拠等)</h4><table>';
     memoRows.forEach(m=>{
@@ -4198,6 +4207,7 @@ function renderMonthlyPreview(opts){
     });
     html += '</table></div>';
   }
+  html += '</div>'; // スクロールの枠の終わり
   html += '</div>'; // メイン表列の終わり
 
   if(opts.showNextMonth){
@@ -4253,7 +4263,12 @@ function attachTopScrolls(){
 {
   let tsPending = false;
   // 画面が描き直されたら、上の横スクロールバーを付け、表の高さも画面に合わせ直す
-  new MutationObserver(()=>{ if(tsPending) return; tsPending = true; setTimeout(fitGridHeight, 0); requestAnimationFrame(()=>{ tsPending = false; attachTopScrolls(); }); })
+  // (高さ合わせは、横スクロールバーとは別の印で動かす。requestAnimationFrame は画面が隠れていると止まり、高さ合わせまで止まってしまうため)
+  let fitPending = false;
+  new MutationObserver(()=>{
+    if(!fitPending){ fitPending = true; setTimeout(()=>{ fitPending = false; fitGridHeight(); }, 0); }
+    if(tsPending) return; tsPending = true; requestAnimationFrame(()=>{ tsPending = false; attachTopScrolls(); });
+  })
     .observe(document.body, {childList:true, subtree:true});
 }
 function syncPreviewTopScroll(tableId, totalW){
@@ -5916,6 +5931,7 @@ document.getElementById('btnHolidayOvrSave').addEventListener('click', ()=>{
 document.getElementById('helpBody').innerHTML = `
   <h4>更新履歴</h4>
   <ul class="changelog">
+    <li><strong>2026-12-03</strong>: 教員用の月間予定表で、表の下のメモの一覧を表と同じ枠の中に入れ、上下のスクロールが2重にならないようにしました。</li>
     <li><strong>2026-12-03</strong>: 月間予定表・年間予定表・実績タブの表も、高さを画面の下端までに合わせ、上下のスクロールが2重にならないようにしました(家庭用の月間予定表の右の「翌月の予定」も同じ高さにして、中で動かします)。表の下に続きがあるとき(月間予定表のメモ一覧など)は、ページを動かして見ます。</li>
     <li><strong>2026-12-03</strong>: 予定入力で、ページ全体と表の中の上下のスクロールが2重になっていたのを直しました。表の高さを画面の下端までに合わせるので、上下に動くのは表の中だけになります(画面がとても低いときだけ、ページも少し動きます)。</li>
     <li><strong>2026-12-03</strong>: 予定入力タブに「📝 あとで入れること」を追加しました。今は入れられないけれど、あとで予定に入れなければならないこと(検診の日程、ほかの予定が決まってから入れる会議など)をメモしておけます。時期(○月ごろ)を選んでおくと、その月を表示したときに「この月」と出ます。入れ終わったら「済」にチェックします。メモはデータのファイルに保存され、ほかの先生にも見えます。</li>
