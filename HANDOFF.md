@@ -308,3 +308,12 @@ Excel出力の関数(`exportTeacherMonthlyXlsx`等)は内部で`downloadBytes(by
 - ユーザー: 「上のメニュー部分が広いので、3段→２段に変える。1段目がタイトルや編集ボタン、2段目に予定入力などのタブ(上下スクロールしても隠れないように)」。
 - `<div class="topbar">` で `header.appbar` と `nav.tabs` を囲み、その div を `position:sticky;top:0` にした(以前は header と nav を別々に固定し、nav は `top:49px` 決め打ちだったので、header が折り返すとずれていた)。
 - header は `flex-wrap:nowrap`。学校名・ファイル名・保存の状態・編集中の表示は `min-width:0` + 「…」で縮め、全文は `title` で出す。ボタンは少し小さめ(13px)。幅1100px以下のときだけ折り返す。1366px幅で1段に収まることを確かめた。
+
+## 月間予定表Excelのメモの改行(2026-12-03)
+
+- ユーザー: 「メモにいれた内容をexcel出力したときに、改行が消え、全て一行になり縮小されすぎてみづらい」。
+- メモのマスの書式を `XSTYLE.LEFT`(縮小して1行)から、新しい `XSTYLE.MEMO_WRAP`(=59。10pt・左上・折り返し)に変えた。`cellXfs` の数を 60 にした。
+- `buildSheetXml` は、行の配列に `ht` があればその高さを使う。メモの行は、結合したメモ欄の幅(`monthlyXlsxColWidths` から計算)と文字数から行数を見積もり、1行≒16pt で高さを決める(全角は半角2.3文字分と多めに見積もる)。
+- 結合したマスの残りのマスにも同じ書式を入れた(以前は罫線が途切れていた)。
+- Excel(このPCの Excel を COM で動かし PDF にして)で、改行・折り返し・行の高さ・罫線を確かめた。
+- 画面の月間予定表の下のメモ一覧も `white-space:pre-wrap` で改行を出す。

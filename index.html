@@ -993,7 +993,7 @@
 // 同じ日に複数回更新した場合に見分けがつくよう、時刻まで含める。
 // 画面右上のバッジに表示するほか、保存時にデータファイルのmetaにも書き込まれるため、
 // 「このファイルはいつの時点のアプリで保存されたか」も後から確認できる。
-const APP_VERSION = '2026-12-03 11:00';
+const APP_VERSION = '2026-12-03 12:00';
 
 const DOW = ['日','月','火','水','木','金','土'];
 
@@ -1743,7 +1743,7 @@ function buildXlsxStyles(){
 <border diagonalDown="1"><left style="hair"><color rgb="FFBFBFBF"/></left><right style="hair"><color rgb="FFBFBFBF"/></right><top style="hair"><color rgb="FFBFBFBF"/></top><bottom style="hair"><color rgb="FFBFBFBF"/></bottom><diagonal style="thin"><color rgb="FF808080"/></diagonal></border>
 </borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="59">
+<cellXfs count="60">
 <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
 <xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
 <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" shrinkToFit="1"/></xf>
@@ -1803,6 +1803,7 @@ function buildXlsxStyles(){
 <xf numFmtId="0" fontId="1" fillId="2" borderId="7" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" shrinkToFit="1"/></xf>
 <xf numFmtId="0" fontId="0" fillId="0" borderId="10" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" shrinkToFit="1"/></xf>
 <xf numFmtId="0" fontId="0" fillId="0" borderId="10" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" shrinkToFit="1"/></xf>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="top" wrapText="1"/></xf>
 </cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`;
@@ -1824,7 +1825,9 @@ const XSTYLE = { HEADER:1, CENTER:2, LEFT:3, HOLIDAY_CENTER:4, HOLIDAY_LEFT:5, S
   // セルのサイズに合わせた縮小表示(shrinkToFit)にするための見出しスタイル
   HEADER_T_SHRINK:55, HEADER_TR_SHRINK:56,
   // 年間予定表で、その月に存在しない日(31日が無い月など)のマスに斜線を引くためのスタイル
-  CENTER_DIAG:57, LEFT_DIAG:58 };
+  CENTER_DIAG:57, LEFT_DIAG:58,
+  // 月間excelの「日ごとのメモ」用。改行をそのまま出し、縮小せずに折り返す(行の高さは行数に合わせる。2026-12-03)
+  MEMO_WRAP:59 };
 
 // 月間excelの境目強調線用: 既存スタイルの罫線だけを差し替えた派生スタイルに変換する
 function xstyleToLeft(s){
@@ -1902,7 +1905,8 @@ function buildSheetXml(grid, merges, colWidths, pageOpts){
     // 呼び出し側からpageOpts.titleRowHeight / pageOpts.bodyRowHeightで個別に上書きできる。
     const headerRowCount = pageOpts.headerRowCount!=null ? pageOpts.headerRowCount : 2;
     const headerBandEnd = 2 + headerRowCount;
-    const rowHeight = ri===0 ? (pageOpts.titleRowHeight || 22) : (ri<2 ? 22 : (ri<headerBandEnd ? 20 : (pageOpts.bodyRowHeight || 15)));
+    // 行ごとに高さを決めたいとき(メモの行など)は、行の配列に ht を付ける
+    const rowHeight = row.ht ? row.ht : ri===0 ? (pageOpts.titleRowHeight || 22) : (ri<2 ? 22 : (ri<headerBandEnd ? 20 : (pageOpts.bodyRowHeight || 15)));
     xml += `<row r="${ri+1}" ht="${rowHeight}" customHeight="1">`;
     row.forEach((cell,ci)=>{
       if(cell==null) return;
@@ -3693,15 +3697,29 @@ function buildMonthlyExportGrid(year, month, cols, audience, includeMemo, isRefe
       subHeaderRow[1] = {v:'曜', style:XSTYLE.HEADER};
       subHeaderRow[2] = {v:'学校行事等', style:XSTYLE.HEADER};
       subHeaderRow[6] = {v:'メモ(根拠等)', style:XSTYLE.HEADER};
+      for(let c=3; c<grandTotalCols; c++) if(c!==6) subHeaderRow[c] = {v:'', style:XSTYLE.HEADER}; // 結合したマスの罫線が途切れないように
       grid.push(subHeaderRow);
       merges.push(`${colLetter(3)}${grid.length}:${colLetter(Math.min(6,grandTotalCols))}${grid.length}`);
       merges.push(`${colLetter(Math.min(7,grandTotalCols))}${grid.length}:${colLetter(grandTotalCols)}${grid.length}`);
+      // メモは改行を残して折り返す(以前は1行に縮小していて、長いメモが小さすぎて読めなかった。2026-12-03 ユーザーの指摘)。
+      // 結合したメモ欄の幅から、折り返したときの行数を見積もって行の高さを決める
+      const allW = [MONTHLY_XLSX_DAY_COL_WIDTH,MONTHLY_XLSX_DAY_COL_WIDTH].concat(monthlyXlsxColWidths(cols));
+      const memoW = allW.slice(Math.min(6,totalCols-1), totalCols).reduce((a,b)=>a+b,0) + (extraCols>0 ? 3+3+40 : 0);
+      const lineCount = text => String(text).split(/\r?\n/).reduce((n,line)=>{
+        const w = [...line].reduce((a,ch)=> a + (ch.charCodeAt(0) < 0x100 ? 1.2 : 2.3), 0); // 全角はおよそ半角2文字分(少し多めに見積もって、欠けないようにする)
+        return n + Math.max(1, Math.ceil(w / Math.max(10, memoW - 2)));
+      }, 0);
       memoRows.forEach(({d,dow,eventText,memo})=>{
         const row2m = new Array(grandTotalCols).fill(null);
+        const lines = lineCount(memo);
+        row2m.ht = Math.min(409, Math.round(lines*16 + 4)); // 10ptの1行≒16pt(游明朝は行間が広い。Excelで印刷して確かめた)。上限は409
         row2m[0] = {v:d, num:true, style:XSTYLE.CENTER};
         row2m[1] = {v:DOW[dow], style:XSTYLE.CENTER};
         row2m[2] = {v:eventText, style:XSTYLE.LEFT};
-        row2m[6] = {v:memo, style:XSTYLE.LEFT};
+        row2m[6] = {v:memo, style:XSTYLE.MEMO_WRAP};
+        // 結合したマスの残りにも同じ書式を入れる(入れないと、結合したマスの罫線が途切れる)
+        for(let c=3; c<Math.min(6,grandTotalCols); c++) row2m[c] = {v:'', style:XSTYLE.LEFT};
+        for(let c=7; c<grandTotalCols; c++) row2m[c] = {v:'', style:XSTYLE.MEMO_WRAP};
         grid.push(row2m);
         merges.push(`${colLetter(3)}${grid.length}:${colLetter(Math.min(6,grandTotalCols))}${grid.length}`);
         merges.push(`${colLetter(Math.min(7,grandTotalCols))}${grid.length}:${colLetter(grandTotalCols)}${grid.length}`);
@@ -4006,7 +4024,7 @@ function renderMonthlyPreview(opts){
   if(memoRows.length){
     html += '<div class="preview-memolist"><h4>日ごとのメモ(根拠等)</h4><table>';
     memoRows.forEach(m=>{
-      html += `<tr><td style="white-space:nowrap;">${m.d}日(${DOW[m.dow]})</td><td>${escapeHtml(m.memo)}</td></tr>`;
+      html += `<tr><td style="white-space:nowrap;">${m.d}日(${DOW[m.dow]})</td><td style="white-space:pre-wrap;">${escapeHtml(m.memo)}</td></tr>`;
     });
     html += '</table></div>';
   }
@@ -5610,6 +5628,7 @@ document.getElementById('btnHolidayOvrSave').addEventListener('click', ()=>{
 document.getElementById('helpBody').innerHTML = `
   <h4>更新履歴</h4>
   <ul class="changelog">
+    <li><strong>2026-12-03</strong>: 月間予定表のExcelで、「メモも出力に含める」にしたときのメモを、改行したとおりに出すようにしました。長いメモは縮小せずに折り返し、行の高さを広げます。画面の月間予定表の下のメモも改行して出します。</li>
     <li><strong>2026-12-03</strong>: 画面の上の部分を3段から2段にしました(1段目がタイトルと保存・編集するなどのボタン、2段目が予定入力などのタブ)。上下にスクロールしても、2段とも隠れません。長い学校名・ファイル名は「…」で縮めて出します(マウスを乗せると全部見えます)。</li>
     <li><strong>2026-12-03</strong>: スクロールバーをドラッグして横に動かしたとき、表がちらつくのを直しました(上と下のスクロールバーが互いに引っ張り合っていました)。</li>
     <li><strong>2026-12-02</strong>: 月間予定表のExcelで、掃除の列も狭めました。画面の月間予定表の列幅を、Excelと同じ割合にしました(画面で見た感じが、Excelに近くなります)。</li>
