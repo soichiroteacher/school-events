@@ -981,7 +981,7 @@
 // 同じ日に複数回更新した場合に見分けがつくよう、時刻まで含める。
 // 画面右上のバッジに表示するほか、保存時にデータファイルのmetaにも書き込まれるため、
 // 「このファイルはいつの時点のアプリで保存されたか」も後から確認できる。
-const APP_VERSION = '2026-12-02 11:00';
+const APP_VERSION = '2026-12-03 10:00';
 
 const DOW = ['日','月','火','水','木','金','土'];
 
@@ -3006,13 +3006,44 @@ function syncTopScroll(){
   const inner = document.getElementById('gridTopScrollInner');
   const tbl = document.getElementById('gridTable');
   if(!wrap || !top || !inner || !tbl) return;
-  inner.style.width = tbl.scrollWidth + 'px';
-  top.scrollLeft = wrap.scrollLeft;
-  let syncing = false;
-  top.onscroll = ()=>{ if(syncing) return; syncing=true; wrap.scrollLeft = top.scrollLeft; syncing=false; };
+  fitTopScrollInner(top, inner, wrap);
+  // 画面の幅が変わったときも、上のバーの動ける幅を合わせ直す(枠は作り直さないので1回だけ見張る)
+  // 表の幅が後から変わったとき(列幅の変更・文字の読み込みなど)も合わせ直す
+  if(!wrap._tsRO && window.ResizeObserver){ wrap._tsRO = new ResizeObserver(()=> fitTopScrollInner(top, inner, wrap)); wrap._tsRO.observe(wrap); }
+  if(wrap._tsRO){ if(wrap._tsTbl && wrap._tsTbl!==tbl) wrap._tsRO.unobserve(wrap._tsTbl); wrap._tsTbl = tbl; wrap._tsRO.observe(tbl); }
   const markH = ()=> wrap.classList.toggle('hscrolled', wrap.scrollLeft > 0);
   markH();
-  wrap.onscroll = ()=>{ hideCandPop(); markH(); if(syncing) return; syncing=true; top.scrollLeft = wrap.scrollLeft; syncing=false; };
+  linkHScroll(top, wrap, ()=>{ hideCandPop(); markH(); });
+}
+// 上の横スクロールバーの中身の幅を、表の枠と「動ける幅」がぴったり同じになるようにする
+// (少しでも違うと、端で片方だけ止まり、互いに引っ張り合ってちらつくため。2026-12-03)
+function fitTopScrollInner(top, inner, el){
+  inner.style.width = Math.max(0, el.scrollWidth - el.clientWidth + top.clientWidth) + 'px';
+}
+// 2つの枠(上のバーと表)の横スクロールを連動させる。
+// 以前は「合わせている最中」の印で行き来を止めていたが、scroll の知らせは少し遅れて届くため印が効かず、
+// スクロールバーをドラッグしている間、相手から戻ってきた知らせが自分を一つ前の位置へ引き戻して、
+// 表が行ったり来たりしてちらついていた(2026-12-03 ユーザーの指摘)。
+// そこで、こちらが動かした相手には「この位置になるはず」を覚えさせ、その位置の知らせは(自分が動かした結果なので)無視する。
+function linkHScroll(a, b, onB){
+  const follow = (from, to)=>{
+    const v = from.scrollLeft;
+    if(to.scrollLeft === v) return;
+    to.scrollLeft = v;
+    to._hsExpect = to.scrollLeft; // 端で止まったときも、実際に止まった位置を覚える
+  };
+  const handler = (self, other, extra)=> ()=>{
+    if(extra) extra();
+    if(self._hsExpect !== undefined){
+      const e = self._hsExpect; self._hsExpect = undefined;
+      if(Math.abs(self.scrollLeft - e) < 1) return; // 相手が動かした結果なので、相手へは返さない
+    }
+    follow(self, other);
+  };
+  a.onscroll = handler(a, b, null);
+  b.onscroll = handler(b, a, onB || null);
+  a._hsExpect = b._hsExpect = undefined;
+  follow(b, a);
 }
 function escapeHtml(s){
   return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -4010,12 +4041,10 @@ function attachTopScrolls(){
     const inner = document.createElement('div');
     bar.appendChild(inner);
     el.parentNode.insertBefore(bar, el);
-    let syncing = false;
-    bar.addEventListener('scroll', ()=>{ if(syncing) return; syncing = true; el.scrollLeft = bar.scrollLeft; syncing = false; });
-    el.addEventListener('scroll', ()=>{ if(syncing) return; syncing = true; bar.scrollLeft = el.scrollLeft; syncing = false; });
+    linkHScroll(bar, el, null);
     const fit = ()=>{
-      inner.style.width = el.scrollWidth + 'px';
       bar.style.display = el.scrollWidth > el.clientWidth + 1 ? '' : 'none';
+      fitTopScrollInner(bar, inner, el); // バーを出してから測る(隠れていると幅が0になるため)
     };
     fit();
     if(window.ResizeObserver){ const ro = new ResizeObserver(fit); ro.observe(el); if(el.firstElementChild) ro.observe(el.firstElementChild); }
@@ -4031,11 +4060,10 @@ function syncPreviewTopScroll(tableId, totalW){
   const inner = document.getElementById(tableId+'TopScrollInner');
   const outer = document.getElementById(tableId+'ScrollOuter');
   if(!top || !inner || !outer) return;
-  inner.style.width = totalW + 'px';
-  top.scrollLeft = outer.scrollLeft;
-  let syncing = false;
-  top.onscroll = ()=>{ if(syncing) return; syncing=true; outer.scrollLeft = top.scrollLeft; syncing=false; };
-  outer.onscroll = ()=>{ if(syncing) return; syncing=true; top.scrollLeft = outer.scrollLeft; syncing=false; };
+  fitTopScrollInner(top, inner, outer);
+  // タブが隠れている間に作ると幅が0で測れないので、表示されて大きさが変わったら合わせ直す
+  if(window.ResizeObserver){ const ro = new ResizeObserver(()=> fitTopScrollInner(top, inner, outer)); ro.observe(outer); ro.observe(top); }
+  linkHScroll(top, outer, null);
 }
 
 function renderTeacherPreview(){
@@ -5570,6 +5598,7 @@ document.getElementById('btnHolidayOvrSave').addEventListener('click', ()=>{
 document.getElementById('helpBody').innerHTML = `
   <h4>更新履歴</h4>
   <ul class="changelog">
+    <li><strong>2026-12-03</strong>: スクロールバーをドラッグして横に動かしたとき、表がちらつくのを直しました(上と下のスクロールバーが互いに引っ張り合っていました)。</li>
     <li><strong>2026-12-02</strong>: 月間予定表のExcelで、掃除の列も狭めました。画面の月間予定表の列幅を、Excelと同じ割合にしました(画面で見た感じが、Excelに近くなります)。</li>
     <li><strong>2026-12-02</strong>: 月間・年間予定表の「Excelに出力」ボタンを大きく目立つようにしました。月間予定表のExcelの見出しを「12月　行事予定(教員用)」の形にしました(年は付けません)。月間予定表のExcelで、会議・給食・授業の列を少し狭め、その分「学校行事等」の列を広くしました(放課後はそのまま。A4横1枚に収まるのは同じです)。</li>
     <li><strong>2026-12-01</strong>: 予定入力の画面を使いやすくしました。右側のパネルで、行事の順番を▲▼で変えられるようにしました(月間予定表・Excel もその順。基本は 全体・年間→全体・月間→教員のみ・年間→教員のみ・月間)。「候補から選ぶ」を隠せるようにしました。放課後・給食・授業・週番の欄の候補を、マスの下に出す一覧にしました(入っている文字が消えて見えなくなる・ドラッグで選ぶと重なる、を直しました。「空欄にする」も付けました)。放課後の候補を「×・部活×・校庭×・○以降・再○以降(時刻を選ぶ)」にしました。横にスクロールしても、学校行事等の欄が左に残るようにしました。スクロールしたときのちらつきを抑えました。</li>
