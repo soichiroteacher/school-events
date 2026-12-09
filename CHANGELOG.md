@@ -2,6 +2,9 @@
 
 先生向けの細かな更新履歴は、アプリ内の「使い方 / マニュアル」→「更新履歴」にもあります。変更の経緯は TODO.md に詳しく残しています。
 
+- 2026-12-09 予定入力の「●」の大きさ: `updatePeriodCellClass` で `period-special` も付け直す(入れた直後は大きく、描き直すと小さくなっていた)。打っている途中(input)からそろえる
+- 2026-12-09 月間予定表 Excel: 空の文字のマスは `<c r s/>`(本当の空欄。COUNTA 対策、`buildSheetXml`)。「1つのシートに縦に並べる」(`exportStackedMonthsXlsx`。月の間を1行あけ、月ごとに改ページ、メモなしなら1か月1ページ)
+- 2026-12-09 時数・集計: 学校行事の時数を学年ごとに。「授業時数の内訳」に合計(`lessonHoursTotal`。「行」「欠」=`LESSON_EXCLUDE_CODES` は除いて右に分ける)。「必要時数との比較」(道・総・学はそのまま、教科=合計−道総学 と 国語〜外国語の合計)
 - 2026-12-09 行事の時刻を右のパネルで選ぶ(`rec.eventTimes` = 行事名 -> {start,end,monthly,annual}、`eventTextFor`・`annualTimeSuffix`)。「月間」「年間」のチェックで出す予定表を選ぶ
 - 2026-12-09 行事名に付けた時刻を年間予定表(画面・Excel)では出さない(`stripTimeNotes`。`buildAnnualEventParts` で `stripPeriodPrefixes` と一緒に使う。保護者来校の判定も合わせた)
 - 2026-12-09 再起動のたびに「編集する」でフォルダを選ぶ画面になる件: 前に選んだフォルダが使えなかった理由を確認メッセージと設定タブに出す(`setDirProblem`、localStorage `eventapp_dirProblem`)。開くのに失敗したら1.5秒待って1回だけやり直す

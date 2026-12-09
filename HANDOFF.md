@@ -389,3 +389,12 @@ Excel出力の関数(`exportTeacherMonthlyXlsx`等)は内部で`downloadBytes(by
 - 画面: 右のパネルの各行事に「時刻:」(時 `EVENT_TIME_HOURS` 6〜21・分 `EVENT_TIME_MINS` 5分ごと の選択。`eventTimeSelectHtml`)。始まりを選ぶと「時刻を出す: 月間・年間」と「時刻を消す」が出る。初めは月間だけ。
 - 出し方: 月間予定表(画面・Excel・家庭用の翌月の予定)は `eventTextFor(it,'monthly')`。年間予定表は `buildAnnualEventParts` で、行事ごとに `stripTimeNotes(stripPeriodPrefixes(t)) + annualTimeSuffix(rec, t)`(元の名前で探す)。予定入力の表のマスにも小さく出す(`.ev-time`)。`isParentVisitItem` は時刻を消した名前とも比べる。
 - 見本データ: 9/1 の避難訓練に 13:30〜14:30(月間だけ)。
+
+## 時数・集計の見直し・Excel の空欄・縦に並べる・●の大きさ(2026-12-09)
+
+- 学校行事の回数: 「行」を学年ごと(1〜3年)の行と、3学年の合計の行に分けた(合計の年間計には自由記述の時数も足す。以前と同じ)。
+- 「授業日課の内訳」→「授業時数の内訳」。`lessonHoursTotal(tally)` = 「行」「欠」(`LESSON_EXCLUDE_CODES`)以外の記号の数の合計。表は 記号… | 合計 | (間) | 行 | 欠。
+- 「必要時数との比較」(ユーザーと決めた数え方): 道徳=「道」、総合=「総」、学活=「学」(必要時数の「特別活動」)はそのまま。教科=授業時数の合計−「道」「総」「学」を、必要時数の国語〜外国語(`REQUIRED_HOURS_SUBJECTS` の「外国語」まで)の合計と比べる。「あと」=必要時数−年間計(足りなければ赤字)。「音」「弁」「●」などは教科に入る(ユーザーの言うとおり「行」「欠」だけ除いた)。
+- Excel の空欄: `buildSheetXml` で、空の文字のマスは `<c r="" s=""/>` にする(書式だけ残す)。以前は空の文字を書いていて、COUNTA で数えられていた。ほかの Excel(年間予定表)にも同じく効く。
+- 縦に並べる: 月を選ぶ画面に「月ごとにシートを分ける/1つのシートに縦に並べる」(localStorage `eventapp_monthXlsxLayout` で覚える)。`exportStackedMonthsXlsx` は `buildMonthlyExportGrid` を月ごとに作ってつなぐ。結合(`merges`)・改ページの行番号をずらし、行の高さ(タイトル22・見出し20・本文15)は `row.ht` に付ける(`buildSheetXml` は先頭からの行番号で高さを決めるため)。改ページは月の間、`fitToHeight` は月の数(メモありは0)。実物の Excel で1か月1ページになることを確かめた。
+- ●の大きさ: 表を描くときは `period-special`(8px)を付けていたが、`updatePeriodCellClass` では付け直していなかった。打っている途中(input)からも呼ぶ。
