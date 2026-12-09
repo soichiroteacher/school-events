@@ -2,6 +2,7 @@
 
 先生向けの細かな更新履歴は、アプリ内の「使い方 / マニュアル」→「更新履歴」にもあります。変更の経緯は TODO.md に詳しく残しています。
 
+- 2026-12-10 教科の一覧をデータに(`state.subjects`。名前・区分 教科/その他・記号・短い書き方)。設定タブ「教科と標準時数」で編集。`REQUIRED_HOURS_SUBJECTS`・`ACT_CODE_SUBJECT`・`SUBJECT_ALIASES`・`HR_LIST_CODES` をやめ、`subjectList`・`codeSubjectMap`・`otherSubjectCodes`・`hoursComparisonRows` に。自動チェックに例を7件追加
 - 2026-12-10 計算の自動チェックを追加(開発用。`index.html#check` で開く。`tests/check.js`・`tests/expected.js`。ZIP には入れない)
 - 2026-12-10 説明の文に残っていた古いタブ名(時数・集計・給食)を「教育課程編成」に
 - 2026-12-09 予定入力の「放課後」の薄い字(placeholder「空欄=あり」)を削除。説明は見出しの hint のみ

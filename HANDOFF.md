@@ -450,3 +450,12 @@ Excel出力の関数(`exportTeacherMonthlyXlsx`等)は内部で`downloadBytes(by
   - 「見本データの集計の記録」: `computeStatsForRange`(各月・学期・年間)・`computeAnnualMealSummary`・`listAbsentExtraDays`・`tallyActuals`(全学級)・教育課程編成タブの表の文字(全部の月にチェック)を、`tests/expected.js` と比べる。
 - わざと計算や見本データを変えたとき: 結果を確かめてから「今の結果を正しい答えとして保存」→ 書き出された expected.js で `tests/expected.js` を置き換える。**見本データ(`generateSampleState`)を変えると、記録も作り直しになる。**
 - index.html の関数・変数をそのまま使っているので、名前を変えたら check.js も直す。
+
+## 教科と標準時数を設定で(2026-12-10)
+
+- ユーザー: 拡張性の検討の「3(教科名と記号がプログラムに直接書いてある。学習指導要領の改訂で教科や時数の区分が変わると直すことになる)」に対応。表の形はユーザーと決めた(教科名・区分・記号・短い書き方・1〜3年・↑↓・削除、「＋ 教科を足す」「初めの値に戻す」)。
+- **「1」〜「6」「行」「欠」「●」「○」は、今のまま決めておく**(ユーザーと決めた。合計から除く・欠時に数える・教科をあとで入れる などアプリの仕組みと結び付いているため)。`RESERVED_PERIOD_CODES` は教科の記号にできない。
+- データ: `state.subjects = [{name, kind:'教科'|'その他', code, aliases:[]}]`(初めは `DEFAULT_SUBJECTS`=学習指導要領)。古いデータは `normalizeState` で `DEFAULT_SUBJECTS` にする(`normalizeSubjects`: 名前の重複・記号の重複・決まりのある記号を外す)。**必要時数 `requiredHours` の形(`{g1:{教科名:数}}`)は変えていない**(時間割アプリ `apps/timetable` の `js/events.js` が、自分の `CONFIG.requiredSubjects` の教科名で読むため。**教科名を変えると、時間割アプリの側ではその教科の必要時数が読めなくなる**。時間割アプリを教科の一覧に合わせるのは今後の課題)。
+- 使うところ: `subjectList()`・`subjectNames()`・`codeSubjectMap()`(記号→教科。実績の自動の教科)・`otherSubjectCodes()`(区分「その他」で記号のあるもの。道徳・学活・総合の一覧の列)・`normalizeSubject`(短い書き方)・`hoursComparisonRows(g)`(必要時数との比較の行。「その他」は1行ずつ、「教科」はまとめて合計−「その他」の記号)・`hoursComparisonHint()`。
+- 設定の表は `renderRequiredHoursEditor`。名前を変えると `renameSubject` で、標準時数・実績の書き換えたコマ(`state.actuals`)・学級の時間割(`state.classTimetables`)も新しい名前にする。記号を入れると、予定入力のマスの候補(`state.presets.period`)にも足す。消しても、実績で入れたその教科のコマは「(目標なし)」として残る。
+- 見た目の変化: 必要時数との比較の行「学活(特別活動)」→「特別活動」、道徳・学活・総合の一覧の列が「道徳・総合・特別活動」の順・名前に(教科の一覧の名前と並び)。タブの中のボタン名「道徳・学活・総合の一覧」はそのまま。

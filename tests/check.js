@@ -102,6 +102,42 @@
       check(G, '実績: 教科がまだ決まっていないコマ', t.unassigned, 1);
       check(G, '実績: 短い書き方(英→外国語、技家→技術家庭)', [normalizeSubject('英'), normalizeSubject('技家')], ['外国語', '技術家庭']);
     });
+
+    // 教科の一覧(設定タブ「教科と標準時数」)を変えたとき(2026-12-10)
+    // 教科以外の「キャリア」(記号「キ」、1年の標準時数10)を足す → 必要時数との比較に1行増え、教科の行からは「キ」の数を除く
+    withState(s=>{
+      s.subjects = defaultSubjects();
+      s.subjects.push({name:'キャリア', kind:'その他', code:'キ', aliases:['キャ']});
+      s.requiredHours = defaultRequiredHours();
+      s.requiredHours.g1['キャリア'] = 10;
+      setDay(s, '2026-04-13', r=>{ r.periods.g1 = ['キ','1','道','','','']; });
+    }, ()=>{
+      const t = computeStatsForRange(APR).periodTally[1];
+      const rows = hoursComparisonRows(1).map(x=>[x.label, x.count(t), x.need]);
+      check(G, '教科以外を足す: 必要時数との比較の行', rows, [
+        ['道徳', 1, 35], ['総合', 0, 50], ['特別活動', 0, 35], ['キャリア', 1, 10],
+        ['教科(国語〜外国語)', 1, 140+105+140+105+45+45+105+70+140]
+      ]);
+      check(G, '教科以外を足す: 実績で「キ」はキャリア、「キャ」もキャリア', [tallyActuals('1-1', 1, APR).counts, normalizeSubject('キャ')], [{キャリア:1, 道徳:1}, 'キャリア']);
+    });
+    // 「特別活動」の名前を「学活」に変える → 標準時数と、実績タブで入れた教科も新しい名前になる
+    withState(s=>{
+      s.actuals = {'2026-04-13': {'1-1': ['特別活動', null, null, null, null, null]}};
+      s.classTimetables = {'1-1': {1: ['特別活動','','','','','']}};
+      setDay(s, '2026-04-13', r=>{ r.periods.g1 = ['1','学','','','','']; });
+    }, ()=>{
+      renameSubject('特別活動', '学活');
+      check(G, '名前を変える: 標準時数', [state.requiredHours.g1['学活'], state.requiredHours.g1['特別活動']], [35, undefined]);
+      check(G, '名前を変える: 実績で書き換えたコマと学級の時間割', [state.actuals['2026-04-13']['1-1'][0], state.classTimetables['1-1'][1][0]], ['学活', '学活']);
+      check(G, '名前を変える: 記号「学」と短い書き方「特活」', [tallyActuals('1-1', 1, APR).counts, normalizeSubject('特活')], [{学活:2}, '学活']);
+    });
+    // 古いデータ(教科の一覧がない)は、学習指導要領の教科になる。数え方の決まりがある記号は、教科の記号にできない
+    withState(s=>{
+      delete s.subjects;
+    }, ()=>{
+      check(G, '古いデータは学習指導要領の教科', subjectNames(), ['国語','社会','数学','理科','音楽','美術','保健体育','技術家庭','外国語','道徳','総合','特別活動']);
+      check(G, '「行」「欠」などは教科の記号にできない', normalizeSubjects([{name:'A', code:'行'}, {name:'B', code:'欠'}, {name:'C', code:'1'}]).map(x=>x.code), ['', '', '']);
+    });
   }
 
   // ===== 2. 見本データの集計の記録 =====
