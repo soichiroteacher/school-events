@@ -107,7 +107,8 @@
     // 教科以外の「キャリア」(記号「キ」、1年の標準時数10)を足す → 必要時数との比較に1行増え、教科の行からは「キ」の数を除く
     withState(s=>{
       s.subjects = defaultSubjects();
-      s.subjects.push({name:'キャリア', kind:'その他', code:'キ', aliases:['キャ']});
+      s.subjects.push({name:'キャリア', kind:'その他', aliases:['キャ']});
+      s.periodCodes = defaultPeriodCodes(); s.periodCodes.push({code:'キ', label:'', kind:'subject', subject:'キャリア', style:''});
       s.requiredHours = defaultRequiredHours();
       s.requiredHours.g1['キャリア'] = 10;
       setDay(s, '2026-04-13', r=>{ r.periods.g1 = ['キ','1','道','','','']; });
@@ -136,7 +137,44 @@
       delete s.subjects;
     }, ()=>{
       check(G, '古いデータは学習指導要領の教科', subjectNames(), ['国語','社会','数学','理科','音楽','美術','保健体育','技術家庭','外国語','道徳','総合','特別活動']);
-      check(G, '「行」「欠」などは教科の記号にできない', normalizeSubjects([{name:'A', code:'行'}, {name:'B', code:'欠'}, {name:'C', code:'1'}]).map(x=>x.code), ['', '', '']);
+    });
+
+    // 授業の記号の表(2026-12-10)
+    // 古いデータ(表がない)は、今までの「授業日課」の候補から作る。「弁」は外し、候補から消していた「行」も数え方のために入れる
+    withState(s=>{
+      delete s.periodCodes;
+      s.presets.period = ['1','2','3','4','5','6','道','総','学','欠','●','○','音','弁','◎'];
+      s.subjects = [{name:'国語', kind:'教科', code:'', aliases:[]}, {name:'道徳', kind:'その他', code:'道', aliases:[]}, {name:'キャリア', kind:'その他', code:'キ', aliases:[]}];
+    }, ()=>{
+      check(G, '古いデータ: 表の記号(弁を外し、行・キを足す)', state.periodCodes.map(p=>p.code), ['1','2','3','4','5','6','道','総','学','欠','●','○','音','◎','行','キ']);
+      check(G, '古いデータ: 数え方', ['●','○','◎','行','欠','キ'].map(c=>periodKind(c)), ['lesson','lesson','lesson','event','absent','subject']);
+      check(G, '古いデータ: マスの候補も表と同じ', state.presets.period.join(','), state.periodCodes.map(p=>p.code).join(','));
+    });
+    // ○は●と同じく、実績で「教科が未入力」。「行」をふだん授業がないコマに入れると増加時数に数え、内訳にも出す
+    withState(s=>{
+      s.basePeriods = {1:['1','2','3','4','',''], 2:['1','2','3','4','5','6'], 3:['1','2','3','4','5','6'], 4:['1','2','3','4','5','6'], 5:['1','2','3','4','5','6']};
+      setDay(s, '2026-04-13', r=>{ r.periods.g1 = ['●','○','1','道','行','欠']; }); // 月曜: ⑤⑥はふだん授業がない
+    }, ()=>{
+      const st = computeStatsForRange(APR);
+      check(G, '実績: ○も●も教科が未入力のコマ', tallyActuals('1-1', 1, APR).unassigned, 3);
+      check(G, '授業時数の合計(●○1道=4。行・欠は入れない)', lessonHoursTotal(st.periodTally[1]), 4);
+      check(G, '増加時数(⑤の「行」は数え、⑥の「欠」は数えない)と、うち行事', [st.extraCount[1], st.extraEventCount[1]], [1, 1]);
+    });
+    // 記号を足す・変える: 「◆」を「授業・小さく・説明あり」で足す。「公」を欠時に、「休」を数えないにする
+    withState(s=>{
+      s.periodCodes = defaultPeriodCodes();
+      s.periodCodes.push({code:'◆', label:'特別日課', kind:'lesson', subject:'', style:'small'});
+      s.periodCodes.push({code:'公', label:'', kind:'absent', subject:'', style:''});
+      s.periodCodes.push({code:'休', label:'', kind:'none', subject:'', style:''});
+      s.basePeriods = {1:['1','2','3','4','',''], 2:['1','2','3','4','5','6'], 3:['1','2','3','4','5','6'], 4:['1','2','3','4','5','6'], 5:['1','2','3','4','5','6']};
+      setDay(s, '2026-04-13', r=>{ r.periods.g1 = ['◆','公','休','1','休','公']; });
+    }, ()=>{
+      const st = computeStatsForRange(APR);
+      check(G, '足した記号: 合計(◆1=2)・欠時(公2)・増加(⑤休・⑥公は数えない)', [lessonHoursTotal(st.periodTally[1]), kindHoursTotal(st.periodTally[1],'absent'), st.extraCount[1]], [2, 2, 0]);
+      check(G, '足した記号: 小さく・凡例', [isSmallCode('◆'), isSmallCode('1'), periodLegendText()], [true, false, '(●特別時間割　○学年時間割　◆特別日課)']);
+      check(G, '足した記号: 欠時の一覧', listAbsentExtraDays(APR).map(x=>x.absent), [[1, 5]]);
+      const n = replacePeriodCodeInData('◆', '◇');
+      check(G, '記号を変える: 入力済みのマスも置き換える', [n, state.days['2026-04-13'].periods.g1[0]], [1, '◇']);
     });
   }
 

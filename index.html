@@ -710,6 +710,17 @@
     </div>
 
     <div class="panel">
+      <h2>授業の記号</h2>
+      <p style="font-size:12.5px;color:var(--ink-soft);margin-top:0;">
+        予定入力の授業(①〜⑥)のマスに入れる記号と、その数え方です。マスを押したときの候補は、この表の並びで出ます。
+        「数え方」で、授業時数の合計に入れるか(「授業」「教科として数える」は入れる。「行事」「欠時」「数えない」は入れない)、実績タブでどう数えるか、学校行事の時数・欠時数に数えるかが決まります。
+        ふだん授業がないコマに入れたときは、「欠時」「数えない」のほかは増加時数に数えます(行事の記号は、増加時数の内訳に分けて出します)。
+        「説明」を入れた記号は、月間予定表と Excel の凡例に出ます(例: ●特別時間割)。
+      </p>
+      <div id="periodCodesWrap"></div>
+    </div>
+
+    <div class="panel">
       <h2>祝日・休業日</h2>
       <p style="font-size:12.5px;color:var(--ink-soft);margin-top:0;">
         国民の祝日・振替休日は年度の開始/終了西暦から自動計算されます(下の一覧は自動計算の結果の確認用です)。
@@ -745,7 +756,7 @@
       </p>
       <div class="field-row"><label style="min-width:140px;">放課後</label><input type="text" id="presetClub" style="flex:1;min-width:280px;"></div>
       <div class="field-row"><label style="min-width:140px;">給食</label><input type="text" id="presetLunch" style="flex:1;min-width:280px;"></div>
-      <div class="field-row"><label style="min-width:140px;">1〜3年 授業日課</label><input type="text" id="presetPeriod" style="flex:1;min-width:280px;"></div>
+      <p class="hint" style="margin:4px 0;">授業(①〜⑥)のマスの候補は、「基本時間割・標準時数」の「授業の記号」で変えます(数え方と一緒に決めるため)。</p>
       <div class="field-row"><label style="min-width:140px;">週番</label><input type="text" id="presetWeeklyDuty" style="flex:1;min-width:280px;"></div>
     </div>
 
@@ -753,8 +764,7 @@
       <h2>教科と標準時数</h2>
       <p style="font-size:12.5px;color:var(--ink-soft);margin-top:0;">
         中学校学習指導要領の教科と年間標準授業時数が、初めの値として入っています。教科を足す・消す・名前を変える・並べ替えることができます(学習指導要領が変わったときなど)。
-        「記号」は、予定入力の①〜⑥に入れると、その教科として数える文字です(例: 「道」=道徳)。「1」〜「6」「行」「欠」「●」「○」は数え方の決まりがあるので使えません。
-        区分を「教科以外」にした教科(道徳・総合・特別活動など)は、教育課程編成タブの「必要時数との比較」で1行ずつ、記号の数と比べます。「教科」はまとめて1行で比べます。
+        区分を「教科以外」にした教科(道徳・総合・特別活動など)は、教育課程編成タブの「必要時数との比較」で1行ずつ、その教科の記号の数と比べます。「教科」はまとめて1行で比べます。記号と教科の結び付きは、上の「授業の記号」の表で決めます。
         「短い書き方」は、実績タブで入力・貼り付けに使える書き方です(「、」で区切る)。
         実績タブでは、学級ごとに時間割から集計した教科時数と、この標準時数(目標)を比べられます。
       </p>
@@ -1040,7 +1050,7 @@
 // 同じ日に複数回更新した場合に見分けがつくよう、時刻まで含める。
 // 画面右上のバッジに表示するほか、保存時にデータファイルのmetaにも書き込まれるため、
 // 「このファイルはいつの時点のアプリで保存されたか」も後から確認できる。
-const APP_VERSION = '2026-12-10 01:30';
+const APP_VERSION = '2026-12-10 03:00';
 
 const DOW = ['日','月','火','水','木','金','土'];
 
@@ -1056,7 +1066,7 @@ function defaultPresets(){
   return {
     club: ['×','部活×','校庭×'], // 時刻のつくもの(15:00以降・再15:00以降)は、候補の一覧の下の段で時刻を選んで入れる(2026-12-01)
     lunch: ['○','×','弁'],
-    period: ['1','2','3','4','5','6','道','総','学','欠','●','○','行','音','弁'],
+    period: ['1','2','3','4','5','6','道','総','学','欠','●','○','行','音'], // 授業のマスの候補は state.periodCodes から作る(2026-12-10。normalizeState で合わせる)
     weeklyDuty: []
   };
 }
@@ -1065,41 +1075,111 @@ function defaultPresets(){
 //   name   : 教科名。必要時数(state.requiredHours.g1〜g3)と実績タブの教科は、この名前で持つ
 //   kind   : '教科' | 'その他'(道徳・総合・特別活動など)。授業時数の「必要時数との比較」で、
 //            'その他' は1行ずつ(記号の数と比べる)、'教科' はまとめて1行(合計から 'その他' の記号を除いた数)にする
-//   code   : 予定入力の①〜⑥に入れると、その教科として数える記号(なくてよい)。「1」〜「6」「行」「欠」「●」「○」は使えない
+//   (予定入力の①〜⑥の記号と教科の結び付きは、下の「授業の記号」の表(state.periodCodes)で決める)
 //   aliases: 実績タブで入力・貼り付けに使える短い書き方
 // 時間割アプリ(apps/timetable)も必要時数を教科名で読むので、名前を変えると、時間割アプリの側では読めなくなることがある。
 const DEFAULT_SUBJECTS = [ // 中学校学習指導要領(平成29年告示・令和3年度実施)
-  {name:'国語',     kind:'教科',  code:'',   aliases:['国']},
-  {name:'社会',     kind:'教科',  code:'',   aliases:['社']},
-  {name:'数学',     kind:'教科',  code:'',   aliases:['数']},
-  {name:'理科',     kind:'教科',  code:'',   aliases:['理']},
-  {name:'音楽',     kind:'教科',  code:'音', aliases:['音']},
-  {name:'美術',     kind:'教科',  code:'',   aliases:['美']},
-  {name:'保健体育', kind:'教科',  code:'',   aliases:['保','体','保体','体育']},
-  {name:'技術家庭', kind:'教科',  code:'',   aliases:['技','家','技家','技術','家庭','技術・家庭']},
-  {name:'外国語',   kind:'教科',  code:'',   aliases:['英','外','英語']},
-  {name:'道徳',     kind:'その他', code:'道', aliases:['道','特別の教科道徳']},
-  {name:'総合',     kind:'その他', code:'総', aliases:['総','総合的な学習の時間']},
-  {name:'特別活動', kind:'その他', code:'学', aliases:['学','特','特活','学活','学級活動']}
+  {name:'国語',     kind:'教科',  aliases:['国']},
+  {name:'社会',     kind:'教科',  aliases:['社']},
+  {name:'数学',     kind:'教科',  aliases:['数']},
+  {name:'理科',     kind:'教科',  aliases:['理']},
+  {name:'音楽',     kind:'教科',  aliases:['音']},
+  {name:'美術',     kind:'教科',  aliases:['美']},
+  {name:'保健体育', kind:'教科',  aliases:['保','体','保体','体育']},
+  {name:'技術家庭', kind:'教科',  aliases:['技','家','技家','技術','家庭','技術・家庭']},
+  {name:'外国語',   kind:'教科',  aliases:['英','外','英語']},
+  {name:'道徳',     kind:'その他', aliases:['道','特別の教科道徳']},
+  {name:'総合',     kind:'その他', aliases:['総','総合的な学習の時間']},
+  {name:'特別活動', kind:'その他', aliases:['学','特','特活','学活','学級活動']}
 ];
-// 教科の記号にできない文字(アプリの数え方の決まりがある記号)
-const RESERVED_PERIOD_CODES = ['1','2','3','4','5','6','行','欠','●','○'];
+// 授業の記号の表(2026-12-10)。予定入力の①〜⑥に入れる記号ごとに、数え方・見た目・凡例を決める。データは state.periodCodes。
+// ユーザー: 「授業日課の選択肢と、時数の数え方、どこに含めるかがうまく連携されていない。●○を別の記号に変えたり、
+// 新しいのを追加したときに、時数との連携がうまくいくように」。この表1つから、次をすべて決める:
+//   ・予定入力のマスの候補(表の並び順。state.presets.period はこの表から作る)
+//   ・授業時数の合計に入れるか(kind が lesson・subject のもの) ・増加時数(absent・none 以外。うち event は内訳に出す)
+//   ・実績タブ(lesson=教科が未入力のコマ、subject=その教科) ・欠時数(absent) ・学校行事の時数(event)
+//   ・見た目(style 'small'=小さく。absent は欠時の色) ・月間予定表と Excel の凡例(label のあるもの。例「●特別時間割」)
+//   code   : 記号(マスに入れる文字)
+//   label  : 説明(月間予定表の凡例に出す。空なら出さない)
+//   kind   : 'lesson'(授業。教科は実績タブで入れる) | 'subject'(教科として数える) | 'event'(行事) | 'absent'(欠時) | 'none'(数えない) | ''(まだ選んでいない=数えない)
+//   subject: kind が subject のときの教科名(state.subjects の name)
+//   style  : '' | 'small'
+// 表にない記号がマスに入っているときは、以前と同じく「授業」として数え、設定タブに「表にない記号」として出す。
+const PERIOD_KINDS = [
+  ['lesson', '授業(教科は実績タブで入れる)'], ['subject', '教科として数える'], ['event', '行事(学校行事の時数)'],
+  ['absent', '欠時(欠時数)'], ['none', '数えない(印だけ)']
+];
+const DEFAULT_PERIOD_CODES = [
+  {code:'1', label:'', kind:'lesson', subject:'', style:''}, {code:'2', label:'', kind:'lesson', subject:'', style:''},
+  {code:'3', label:'', kind:'lesson', subject:'', style:''}, {code:'4', label:'', kind:'lesson', subject:'', style:''},
+  {code:'5', label:'', kind:'lesson', subject:'', style:''}, {code:'6', label:'', kind:'lesson', subject:'', style:''},
+  {code:'道', label:'', kind:'subject', subject:'道徳', style:''},
+  {code:'総', label:'', kind:'subject', subject:'総合', style:''},
+  {code:'学', label:'', kind:'subject', subject:'特別活動', style:''},
+  {code:'欠', label:'', kind:'absent', subject:'', style:''},
+  {code:'●', label:'特別時間割', kind:'lesson', subject:'', style:'small'}, // ●は塗りつぶし丸で大きく見えるので、小さく出す
+  {code:'○', label:'学年時間割', kind:'lesson', subject:'', style:''},
+  {code:'行', label:'', kind:'event', subject:'', style:''},
+  {code:'音', label:'', kind:'subject', subject:'音楽', style:''}
+];
+function defaultPeriodCodes(){ return JSON.parse(JSON.stringify(DEFAULT_PERIOD_CODES)); }
+function normalizePeriodCodes(list){
+  const seen = new Set(), kinds = PERIOD_KINDS.map(k=>k[0]).concat(['']);
+  return (Array.isArray(list) ? list : []).filter(p=>p && String(p.code||'').trim()).map(p=>({
+    code: String(p.code).trim(), label: typeof p.label==='string' ? p.label : '',
+    kind: kinds.includes(p.kind) ? p.kind : 'lesson',
+    subject: typeof p.subject==='string' ? p.subject : '', style: p.style==='small' ? 'small' : ''
+  })).filter(p=>{ if(seen.has(p.code)) return false; seen.add(p.code); return true; });
+}
+// 記号 → 表の行。集計では何千回も呼ぶので、表が変わったとき(配列が入れ替わったか periodCodesVer が増えたとき)だけ作り直す
+let periodCodesVer = 0;
+let periodCodeMemo = {arr:null, ver:-1, map:null};
+function periodCodeList(){ return (typeof state!=='undefined' && state && Array.isArray(state.periodCodes)) ? state.periodCodes : DEFAULT_PERIOD_CODES; }
+function periodCodeMap(){
+  const arr = periodCodeList();
+  if(periodCodeMemo.arr!==arr || periodCodeMemo.ver!==periodCodesVer){
+    const m = new Map(); arr.forEach(p=>m.set(p.code, p));
+    periodCodeMemo = {arr, ver:periodCodesVer, map:m};
+  }
+  return periodCodeMemo.map;
+}
+// 記号の数え方。空のマスは ''。表にない記号は 'lesson'(以前と同じく授業として数える)。まだ選んでいない記号は 'none'
+function periodKind(v){
+  const c = String(v==null?'':v).trim();
+  if(!c) return '';
+  const p = periodCodeMap().get(c);
+  if(!p) return 'lesson';
+  return p.kind || 'none';
+}
+function countsAsLesson(v){ const k = periodKind(v); return k==='lesson' || k==='subject'; } // 授業時数の合計に入れる
+function isAbsentCode(v){ return periodKind(v)==='absent'; }
+function isSmallCode(v){ const p = periodCodeMap().get(String(v==null?'':v).trim()); return !!(p && p.style==='small'); }
+function codesOfKind(kind){ return periodCodeList().filter(p=>p.kind===kind).map(p=>p.code); }
+const quoteCodes = list => list.map(c=>`「${c}」`).join('');
+// 月間予定表・Excel の凡例。例「(●特別時間割　○学年時間割)」。説明のある記号がなければ空
+function periodLegendText(){
+  const items = periodCodeList().filter(p=>p.label && p.label.trim()).map(p=>p.code + p.label.trim());
+  return items.length ? `(${items.join('\u3000')})` : '';
+}
 function defaultSubjects(){ return JSON.parse(JSON.stringify(DEFAULT_SUBJECTS)); }
 function subjectList(){ return (typeof state!=='undefined' && state && Array.isArray(state.subjects) && state.subjects.length) ? state.subjects : DEFAULT_SUBJECTS; }
 function subjectNames(){ return subjectList().map(s=>s.name); }
-// 記号 → 教科名(例: 道 → 道徳)
-function codeSubjectMap(){ const m = {}; subjectList().forEach(s=>{ if(s.code) m[s.code] = s.name; }); return m; }
-// 'その他' で記号のある教科(道徳・総合・特別活動など)。[記号, 教科名] の並び
-function otherSubjectCodes(){ return subjectList().filter(s=>s.kind==='その他' && s.code).map(s=>[s.code, s.name]); }
+// 記号 → 教科名(例: 道 → 道徳)。「授業の記号」の表で「教科として数える」にした記号
+function codeSubjectMap(){ const m = {}; periodCodeList().forEach(p=>{ if(p.kind==='subject' && p.subject) m[p.code] = p.subject; }); return m; }
+// 区分「教科以外」の教科(道徳・総合・特別活動など)に結び付いた記号。[記号, 教科名] の並び(教科の一覧の順)
+function otherSubjectCodes(){
+  const out = [];
+  subjectList().filter(s=>s.kind==='その他').forEach(s=>{
+    periodCodeList().forEach(p=>{ if(p.kind==='subject' && p.subject===s.name) out.push([p.code, s.name]); });
+  });
+  return out;
+}
 function normalizeSubjects(list){
-  const seenName = new Set(), seenCode = new Set();
-  return (Array.isArray(list) ? list : []).filter(x=>x && typeof x.name==='string' && x.name.trim()).map(x=>{
-    const name = x.name.trim();
-    let code = typeof x.code==='string' ? x.code.trim() : '';
-    if(RESERVED_PERIOD_CODES.includes(code) || seenCode.has(code)) code = '';
-    return { name, kind: x.kind==='その他' ? 'その他' : '教科', code,
-      aliases: (Array.isArray(x.aliases) ? x.aliases : []).map(a=>String(a).trim()).filter(Boolean) };
-  }).filter(x=>{ if(seenName.has(x.name)) return false; seenName.add(x.name); if(x.code) seenCode.add(x.code); return true; });
+  const seenName = new Set();
+  return (Array.isArray(list) ? list : []).filter(x=>x && typeof x.name==='string' && x.name.trim()).map(x=>({
+    name: x.name.trim(), kind: x.kind==='その他' ? 'その他' : '教科',
+    aliases: (Array.isArray(x.aliases) ? x.aliases : []).map(a=>String(a).trim()).filter(Boolean)
+  })).filter(x=>{ if(seenName.has(x.name)) return false; seenName.add(x.name); return true; });
 }
 function defaultRequiredHours(){
   return {
@@ -1159,7 +1239,9 @@ function defaultBasePeriods(){
 function isExtraPeriod(dow, idx, val){
   if(dow<1 || dow>5) return false;
   const v = String(val||'').trim();
-  if(!v || v==='欠') return false;
+  if(!v) return false;
+  const kind = periodKind(v);
+  if(kind==='absent' || kind==='none') return false; // 欠時と「数えない」記号は増加にしない(行事の記号は増加に数え、内訳を別に出す)
   const base = (state.basePeriods && state.basePeriods[dow]) || defaultBasePeriods()[dow];
   return !String(base[idx]||'').trim();
 }
@@ -1185,6 +1267,7 @@ function emptyState(){
     presets: defaultPresets(),
     colWidths:{},         // 列key -> 幅(px)。未指定は既定値を使用
     subjects: defaultSubjects(),          // 教科の一覧(DEFAULT_SUBJECTS を参照。2026-12-10)
+    periodCodes: defaultPeriodCodes(),    // 授業の記号の表(DEFAULT_PERIOD_CODES を参照。2026-12-10)
     requiredHours: defaultRequiredHours(), // 学年別・教科別の年間必要時数(学習指導要領の値が初期値、編集可)
     classCounts: defaultClassCounts(), // 実績タブ: 学年ごとの学級数 {g1,g2,g3}
     basePeriods: defaultBasePeriods(), // 基本の時間割(曜日ごとのコマ)。{1:[①〜⑥],...,5:[...]}(1=月〜5=金)。空文字=ふだん授業がないコマ。授業増の判定と「登校日へまとめて入力」の初めの形に使う(2026-12-03)
@@ -1305,8 +1388,27 @@ function normalizeState(obj){
   // 編集の記録(2026-10-30 追加)。古いファイルにはないので空の記録にする
   obj.editLog = Array.isArray(obj.editLog) ? obj.editLog.filter(e=>e && typeof e==='object' && typeof e.start==='string').map(e=>({ by:String(e.by||''), start:e.start, end:typeof e.end==='string'?e.end:e.start })).slice(0,200) : [];
   // 教科の一覧(2026-12-10 追加)。古いデータにはないので、学習指導要領の教科にする
+  const oldSubjectCodes = (Array.isArray(obj.subjects) ? obj.subjects : []).filter(x=>x && x.code && x.name).map(x=>[String(x.code).trim(), String(x.name).trim()]);
   obj.subjects = normalizeSubjects(obj.subjects);
   if(!obj.subjects.length) obj.subjects = defaultSubjects();
+  // 授業の記号の表(2026-12-10 追加)。古いデータにはないので、今までの「授業日課」の候補と今までの数え方から作る
+  if(!Array.isArray(obj.periodCodes)){
+    const def = new Map(DEFAULT_PERIOD_CODES.map(p=>[p.code, p]));
+    const old = (obj.presets && Array.isArray(obj.presets.period)) ? obj.presets.period : DEFAULT_PERIOD_CODES.map(p=>p.code);
+    const list = old.map(x=>String(x).trim()).filter(x=>x && x!=='弁') // 「弁」は給食の記号なので、授業の候補からは外す(ユーザー指示)
+      .map(code=> def.has(code) ? JSON.parse(JSON.stringify(def.get(code))) : {code, label:'', kind:'lesson', subject:'', style:''});
+    // 数え方の決まりがある記号(道・総・学・音・行・欠)は、候補から消していても表には入れておく(今までと同じ数え方にするため)
+    DEFAULT_PERIOD_CODES.forEach(p=>{ if(p.kind!=='lesson' && !list.some(x=>x.code===p.code)) list.push(JSON.parse(JSON.stringify(p))); });
+    // 2026-12-10 の一つ前の版では、教科の一覧に記号を持っていた
+    oldSubjectCodes.forEach(([code, name])=>{
+      const p = list.find(x=>x.code===code);
+      if(p){ p.kind = 'subject'; p.subject = name; } else list.push({code, label:'', kind:'subject', subject:name, style:''});
+    });
+    obj.periodCodes = list;
+  }
+  obj.periodCodes = normalizePeriodCodes(obj.periodCodes);
+  if(!obj.presets) obj.presets = defaultPresets();
+  obj.presets.period = obj.periodCodes.map(p=>p.code); // 授業のマスの候補は、この表の並び
   if(!obj.requiredHours){ obj.requiredHours = defaultRequiredHours(); }
   {
     const def = defaultRequiredHours();
@@ -3250,9 +3352,9 @@ function renderAgenda(){
       } else {
         const periodDisabled = c.grade && !effSchoolDay[c.grade];
         const finalDis = (dis || (periodDisabled ? 'disabled' : ''));
-        const absentCls = (c.grade && val==='欠') ? 'period-absent'
+        const absentCls = (c.grade && isAbsentCode(val)) ? 'period-absent'
           : (c.grade && isExtraPeriod(dow, Number(c.key.slice(-1))-1, val)) ? 'period-extra' : ''; // 授業増(基本の時間割にないコマ)
-        const specialCls = (c.grade && val==='●') ? 'period-special' : ''; // ●は塗りつぶし丸で見た目が大きく圧迫感があるため、少し小さく表示する
+        const specialCls = (c.grade && isSmallCode(val)) ? 'period-special' : ''; // 「小さく」にした記号(初めは●。塗りつぶし丸で見た目が大きく圧迫感があるため)
         html += `<td class="cell ${gcls} ${memoCls} ${gsCls} ${periodDisabled?'noschool':''}" data-row="${d-1}" data-col="${colIdx}">`+
           `<input type="text" ${finalDis} class="${c.cls||''} ${absentCls} ${specialCls}" data-row="${d-1}" data-col="${colIdx}" data-key="${key}" data-field="${c.key}" `+
           `${c.dl?`data-dl="${c.dl}" autocomplete="off"`:''} placeholder="${escapeHtml(c.placeholder||'')}" value="${escapeHtml(val)}">`+
@@ -3329,10 +3431,10 @@ function updatePeriodCellClass(inp){
   const [y,mo,d] = (inp.dataset.key||'').split('-').map(Number);
   const dow = new Date(y,mo-1,d).getDay();
   const v = inp.value;
-  inp.classList.toggle('period-absent', v==='欠');
-  inp.classList.toggle('period-extra', v!=='欠' && isExtraPeriod(dow, Number(m[2])-1, v));
-  // ●は小さく出す(period-special)。以前はここで付け直していなかったので、入れた直後は大きく、表を描き直すと小さくなっていた(2026-12-09)
-  inp.classList.toggle('period-special', v==='●');
+  inp.classList.toggle('period-absent', isAbsentCode(v));
+  inp.classList.toggle('period-extra', !isAbsentCode(v) && isExtraPeriod(dow, Number(m[2])-1, v));
+  // 「小さく」の記号(初めは●)は小さく出す(period-special)。以前はここで付け直していなかったので、入れた直後は大きく、表を描き直すと小さくなっていた(2026-12-09)
+  inp.classList.toggle('period-special', isSmallCode(v));
 }
 function attachGridHandlers(){
   const table = document.getElementById('gridTable');
@@ -3749,7 +3851,7 @@ function buildMonthlyExportGrid(year, month, cols, audience, includeMemo, isRefe
     style: refStyle,
     runs: [
       {text: refMark+`${month}月　行事予定(${audienceLabel})`, sz:14, bold:true},
-      {text: '(●特別時間割　○学年時間割)', sz:9, bold:false}
+      {text: periodLegendText(), sz:9, bold:false} // 授業の記号の表で説明を入れた記号から作る
     ]
   };
   // 出力日のスタンプは1列だけだと狭すぎて、左の結合セルに隣接しているため右にはみ出せず欠けて見えてしまう。
@@ -3895,7 +3997,7 @@ function buildMonthlyExportGrid(year, month, cols, audience, includeMemo, isRefe
           // 「1」〜「6」の数字だけは文字列ではなく数値として書き出す(文字列のままだと
           // Excelで「数値が文字列として保存されています」という警告が出るため。実害はないが紛らわしい)
           if(/^[1-6]$/.test(val)) row[ci] = {v:Number(val), num:true, style:cS};
-          else if(val==='欠') row[ci] = {v:val, style:XSTYLE.ABSENT_CENTER};
+          else if(isAbsentCode(val)) row[ci] = {v:val, style:XSTYLE.ABSENT_CENTER};
           else row[ci] = {v:val||'', style:cS};
         }
         ci++;
@@ -4253,7 +4355,7 @@ function renderMonthlyPreview(opts){
   const cols = opts.cols;
 
   let html = `<div class="preview-title">令和${reiwa}年度\u3000${escapeHtml(schoolNameWithVersion('monthly'))}</div>`;
-  html += `<div class="preview-subtitle">${month}月\u3000${opts.subtitle}<span class="pv-legend">(●特別時間割　○学年時間割)</span></div>`;
+  html += `<div class="preview-subtitle">${month}月\u3000${opts.subtitle}<span class="pv-legend">${escapeHtml(periodLegendText())}</span></div>`;
   html += '<div style="display:flex;gap:14px;align-items:flex-start;">';
   html += '<div style="flex:1;min-width:0;">';
   html += `<div class="grid-topscroll" id="${opts.tableId}TopScroll"><div id="${opts.tableId}TopScrollInner"></div></div>`;
@@ -4334,7 +4436,7 @@ function renderMonthlyPreview(opts){
       } else {
         const gm = c.key.match(/^g([1234])p([1-6])$/);
         const val = gm ? rec.periods['g'+gm[1]][Number(gm[2])-1] : '';
-        html += `<td class="pv-center${val==='欠'?' pv-absent':''}">${escapeHtml(val||'')}</td>`;
+        html += `<td class="pv-center${isAbsentCode(val)?' pv-absent':''}">${escapeHtml(val||'')}</td>`;
       }
     });
     html += '</tr>';
@@ -4463,6 +4565,7 @@ function computeStatsForRange(monthList){
     weekdaySchoolDays: {1:{},2:{},3:{}}, // 学年別、曜日別(0=日〜6=土)の登校日数
     periodByWeekday: {1:{},2:{},3:{}},   // 学年別、曜日別の①〜⑥それぞれの実施回数(6要素配列)
     extraCount: {1:0,2:0,3:0},           // 学年別の増加時数(基本の時間割にないコマに入った授業の数。月〜金のみ)
+    extraEventCount: {1:0,2:0,3:0},      // 増加時数のうち、行事の記号(「行」など)のもの(2026-12-10 ユーザー「増加時数としてはカウントしてその内訳は把握したい」)
     teacherEventDays: 0                  // 学校行事等(教員のみ・月間のみ/教員のみ・年間)が入力されている日数
   };
   monthList.forEach(({year,month})=>{
@@ -4483,7 +4586,7 @@ function computeStatsForRange(monthList){
         });
         if(!result.periodByWeekday[g][dow]) result.periodByWeekday[g][dow] = [0,0,0,0,0,0];
         arr.forEach((v,idx)=>{ if(v && v.trim()) result.periodByWeekday[g][dow][idx]++; });
-        arr.forEach((v,idx)=>{ if(isExtraPeriod(dow, idx, v)) result.extraCount[g]++; });
+        arr.forEach((v,idx)=>{ if(isExtraPeriod(dow, idx, v)){ result.extraCount[g]++; if(periodKind(v)==='event') result.extraEventCount[g]++; } });
       });
       const lg = rec.lunch;
       [['1',lg.g1],['2',lg.g2],['3',lg.g3],['4',lg.g4]].forEach(([g,v])=>{
@@ -4526,7 +4629,6 @@ function computeAnnualMealSummary(){
   return result;
 }
 
-const PERIOD_CODE_ORDER = ['総','道','学','1','2','3','4','5','6','行','音','弁','欠','●'];
 function getTermMonths(termIndex){
   // 1学期=年度開始月(4月)〜2学期開始月の前月、2学期=2学期開始月〜3学期開始月の前月、3学期=3学期開始月〜年度末(3月)
   const term2Start = state.meta.term2StartMonth || 8;
@@ -4542,8 +4644,9 @@ function getTermMonths(termIndex){
 }
 function sortedCodes(tally){
   const keys = Object.keys(tally);
+  const order = periodCodeList().map(p=>p.code); // 授業の記号の表の並び(2026-12-10)
   keys.sort((a,b)=>{
-    const ia = PERIOD_CODE_ORDER.indexOf(a), ib = PERIOD_CODE_ORDER.indexOf(b);
+    const ia = order.indexOf(a), ib = order.indexOf(b);
     if(ia===-1 && ib===-1) return a.localeCompare(b,'ja');
     if(ia===-1) return 1;
     if(ib===-1) return -1;
@@ -4563,7 +4666,7 @@ function classList(){
   [1,2,3].forEach(g=>{ for(let n=1; n<=state.classCounts['g'+g]; n++) list.push({id:`${g}-${n}`, g, n, label:`${g}年${n}組`}); });
   return list;
 }
-function isLessonCode(code){ return /^[1-6]$/.test(code) || code==='●'; }
+function isLessonCode(code){ return periodKind(code)==='lesson'; } // 教科を実績タブで入れるコマ(授業の記号の表で「授業」にした記号。○も●と同じ)
 function actualCode(rec, g, p){ return (rec.periods['g'+g]||[])[p] || ''; }
 function actualDerived(rec, g, p){ return codeSubjectMap()[actualCode(rec,g,p)] || ''; } // 記号から決まる教科(設定タブの「教科と標準時数」の記号)
 function actualOverride(key, cid, p){
@@ -5039,7 +5142,7 @@ const STATS_SECTION_LABELS = [
 const SETTINGS_SECTION_LABELS = [
   // 2026-12-09 ユーザー指定の順。「印刷部数の記録」は消した。データまわりは1つにまとめた。見本データの欄は消し、「見本で試す」は使い方の画面の一番上へ(ほかのアプリにそろえた)
   ['学校情報', '学校情報'],
-  ['基本の時間割', '基本時間割・標準時数'], ['教科と標準時数', '基本時間割・標準時数'],
+  ['基本の時間割', '基本時間割・標準時数'], ['授業の記号', '基本時間割・標準時数'], ['教科と標準時数', '基本時間割・標準時数'],
   ['祝日・休業日', '祝日・休業日'], ['祝日の例外', '祝日・休業日'],
   ['入力候補', '入力候補'], ['表示の色', '表示の色'],
   ['データのフォルダ', 'データ・バックアップ'], ['データファイル', 'データ・バックアップ']
@@ -5209,7 +5312,6 @@ function renderHomeroomListPanel(selList){
 }
 
 // 授業時数の合計に入れない記号(行=行事、欠=授業なし)。2026-12-09
-const LESSON_EXCLUDE_CODES = ['行','欠'];
 // 授業時数の「必要時数との比較」の行(2026-12-10 教科の一覧から作るようにした)。
 // 'その他' の教科(記号のあるもの)は1行ずつ、その記号の数と比べる。'教科' はまとめて1行で、
 // 授業時数の合計から 'その他' の記号の数を除いたものを、'教科' の必要時数の合計と比べる。
@@ -5218,24 +5320,28 @@ function hoursComparisonHint(){
   const kyoka = subjectList().filter(s=>s.kind!=='その他').map(s=>s.name);
   const range = kyoka.length>1 ? `${kyoka[0]}〜${kyoka[kyoka.length-1]}` : (kyoka[0]||'教科');
   if(!others.length) return `必要時数との比較では、合計を、必要時数の${range}の合計と比べます。`;
-  return `必要時数との比較では、${others.map(([c,n])=>`${n}は「${c}」`).join('、')}の数をそのまま、教科は合計から${others.map(([c])=>`「${c}」`).join('')}を除いた数を、必要時数の${range}の合計と比べます。`;
+  return `必要時数との比較では、${[...new Set(others.map(([,n])=>n))].map(n=>`${n}は${quoteCodes(others.filter(([,m])=>m===n).map(([c])=>c))}`).join('、')}の数をそのまま、教科は合計から${others.map(([c])=>`「${c}」`).join('')}を除いた数を、必要時数の${range}の合計と比べます。`;
 }
 function hoursComparisonRows(g){
   const req = (state.requiredHours && state.requiredHours['g'+g]) || {};
   const list = subjectList();
-  const others = list.filter(s=>s.kind==='その他' && s.code);
+  const pairs = otherSubjectCodes(); // [記号, 教科名]
+  const others = list.filter(s=>s.kind==='その他' && pairs.some(([,n])=>n===s.name));
   const kyoka = list.filter(s=>s.kind!=='その他');
-  const otherCount = t => others.reduce((a,s)=>a+(t[s.code]||0),0);
+  const codesOf = name => pairs.filter(([,n])=>n===name).map(([c])=>c);
+  const otherCount = t => pairs.reduce((a,[c])=>a+(t[c]||0),0);
   return [
-    ...others.map(s=>({ label:s.name, count:t=>t[s.code]||0, need:Number(req[s.name])||0 })),
+    ...others.map(s=>({ label:s.name, count:t=>codesOf(s.name).reduce((a,c)=>a+(t[c]||0),0), need:Number(req[s.name])||0 })),
     { label: kyoka.length>1 ? `教科(${kyoka[0].name}〜${kyoka[kyoka.length-1].name})` : (kyoka.length ? `教科(${kyoka[0].name})` : '教科'),
       count: t=>lessonHoursTotal(t) - otherCount(t),
       need: kyoka.reduce((a,s)=>a+(Number(req[s.name])||0),0) }
   ];
 }
+// 授業時数の合計(授業の記号の表で「授業」「教科として数える」にした記号。表にない記号も授業として入れる)
 function lessonHoursTotal(tally){
-  return Object.keys(tally||{}).filter(k=>!LESSON_EXCLUDE_CODES.includes(k)).reduce((a,k)=>a+(tally[k]||0),0);
+  return Object.keys(tally||{}).filter(k=>countsAsLesson(k)).reduce((a,k)=>a+(tally[k]||0),0);
 }
+function kindHoursTotal(tally, kind){ return Object.keys(tally||{}).filter(k=>periodKind(k)===kind).reduce((a,k)=>a+(tally[k]||0),0); }
 // 教育課程編成タブで、学期・年間計のほかに列に出す月("YYYY-M")。初めは出さない(2026-12-09。ユーザー「デフォルトはなしにして」)
 let statsSelMonths = [];
 function renderStatsMonthChecks(){
@@ -5263,7 +5369,7 @@ function listAbsentExtraDays(monthList){
         const arr = rec.periods['g'+g] || [];
         const absent = [], extra = [];
         arr.forEach((v,idx)=>{
-          if(v==='欠') absent.push(idx);
+          if(isAbsentCode(v)) absent.push(idx);
           else if(isExtraPeriod(dow, idx, v)) extra.push({idx, v:String(v).trim()});
         });
         if(absent.length || extra.length) rows.push({y, m, d, dow, g, absent, extra, rec});
@@ -5299,10 +5405,10 @@ function renderStats(){
   const eventHourEntriesSum = state.eventHourEntries.reduce((s,e)=>s+(Number(e.hours)||0),0);
   html += '<div class="panel"><h2>学校行事</h2><table class="stats-table">'+head+'<tbody>';
   [1,2,3].forEach(g=>{
-    html += `<tr><td>${g}年　行事による時数(授業枠の「行」)</td>`+cols.map(c=>tdv(c.s.periodTally[g]['行']||0, c)).join('')+'</tr>';
+    html += `<tr><td>${g}年　行事による時数(授業枠の${quoteCodes(codesOfKind('event'))||'行事の記号'})</td>`+cols.map(c=>tdv(kindHoursTotal(c.s.periodTally[g], 'event'), c)).join('')+'</tr>';
   });
   html += '<tr class="stats-total"><td>3学年の合計'+(eventHourEntriesSum?'(年間計は＋自由記述分)':'')+'</td>'+cols.map(c=>{
-    const autoHours = (c.s.periodTally[1]['行']||0)+(c.s.periodTally[2]['行']||0)+(c.s.periodTally[3]['行']||0);
+    const autoHours = [1,2,3].reduce((a,g)=>a+kindHoursTotal(c.s.periodTally[g], 'event'), 0);
     return tdv(autoHours + (c.total ? eventHourEntriesSum : 0), c);
   }).join('')+'</tr>';
   html += '</tbody></table>';
@@ -5321,9 +5427,15 @@ function renderStats(){
   html += '<p style="font-size:12.5px;color:var(--ink-soft);margin-top:0;">欠時数は、予定入力の授業のマスに「欠」と入れた数です。増加時数は、設定タブの「基本の時間割」で空欄のコマ(ふだん授業がないコマ)に授業を入れた数です(予定入力で色が付いているマス。土曜日・日曜日は数えません)。</p>';
   html += '<table class="stats-table">'+head+'<tbody>';
   html += `<tr class="stats-group"><td colspan="${cols.length+1}">欠時数</td></tr>`;
-  [1,2,3].forEach(g=>{ html += `<tr><td class="stats-sub">${g}年</td>`+cols.map(c=>tdv(c.s.periodTally[g]['欠']||0, c)).join('')+'</tr>'; });
+  [1,2,3].forEach(g=>{ html += `<tr><td class="stats-sub">${g}年</td>`+cols.map(c=>tdv(kindHoursTotal(c.s.periodTally[g], 'absent'), c)).join('')+'</tr>'; });
   html += `<tr class="stats-group"><td colspan="${cols.length+1}">増加時数</td></tr>`;
   [1,2,3].forEach(g=>{ html += `<tr><td class="stats-sub">${g}年</td>`+cols.map(c=>tdv(c.s.extraCount[g]||0, c)).join('')+'</tr>'; });
+  // 増加時数の内訳: 行事の記号(「行」など)を、ふだん授業がないコマに入れた数(2026-12-10)
+  const evCodes = codesOfKind('event');
+  if(evCodes.length){
+    html += `<tr class="stats-group"><td colspan="${cols.length+1}">増加時数のうち、行事(${quoteCodes(evCodes)})のコマ</td></tr>`;
+    [1,2,3].forEach(g=>{ html += `<tr><td class="stats-sub">${g}年</td>`+cols.map(c=>tdv(c.s.extraEventCount[g]||0, c)).join('')+'</tr>'; });
+  }
   html += '</tbody></table>';
   const aeList = selList.length ? selList : allMonths;
   const aeRows = listAbsentExtraDays(aeList);
@@ -5348,17 +5460,18 @@ function renderStats(){
   //   必要時数との比較: 道徳=「道」、総合=「総」、学活(特別活動)=「学」はそのまま。
   //   教科=授業時数の合計から「道」「総」「学」を除いたものを、必要時数の国語〜外国語の合計と比べる。
   html += '<div class="panel"><h2>授業時数</h2>';
-  html += '<p style="font-size:12.5px;color:var(--ink-soft);margin-top:0;">内訳の「合計」は、①〜⑥に入れた記号のコマ数の合計です(「行」(行事)と「欠」は入れません。「行」は右に分けて出します)。' + hoursComparisonHint() + '「あと」は必要時数から年間計を引いた数です(足りないときは赤字。マイナスは多い分)。必要時数は設定タブで変えられます。</p>';
+  html += '<p style="font-size:12.5px;color:var(--ink-soft);margin-top:0;">内訳の「合計」は、①〜⑥に入れた記号のうち、設定タブの「授業の記号」で「授業」「教科として数える」にしたもののコマ数の合計です(' + (quoteCodes(codesOfKind('event'))||'行事の記号') + '(行事)と' + (quoteCodes(codesOfKind('absent'))||'欠時の記号') + 'は入れません。行事は右に分けて出します)。' + hoursComparisonHint() + '「あと」は必要時数から年間計を引いた数です(足りないときは赤字。マイナスは多い分)。必要時数は設定タブで変えられます。</p>';
   [1,2,3].forEach(g=>{
     let merged = {};
     cols.forEach(c=>{ merged = Object.assign(merged, c.s.periodTally[g]); });
-    const allCodes = sortedCodes(merged).filter(c=>!LESSON_EXCLUDE_CODES.includes(c));
+    const allCodes = sortedCodes(merged).filter(c=>countsAsLesson(c)); // 合計に入れる記号
+    const evCols = sortedCodes(merged).filter(c=>periodKind(c)==='event'); // 合計から離して右に出す(行事)
     html += `<h3 class="stats-grade-title">${g}年</h3>`;
     html += '<h3 class="stats-sub-title" style="margin-top:4px;">内訳(コマ数)</h3>';
-    html += `<table class="stats-table"><thead><tr><th></th>${allCodes.map(c=>`<th>${escapeHtml(c)}</th>`).join('')}<th class="stats-sum">合計</th><th class="stats-gap"></th><th>行</th></tr></thead><tbody>`;
+    html += `<table class="stats-table"><thead><tr><th></th>${allCodes.map(c=>`<th>${escapeHtml(c)}</th>`).join('')}<th class="stats-sum">合計</th>${evCols.length?'<th class="stats-gap"></th>':''}${evCols.map(c=>`<th>${escapeHtml(c)}</th>`).join('')}</tr></thead><tbody>`;
     cols.forEach(c=>{
       const t = c.s.periodTally[g];
-      html += `<tr${c.total?' class="stats-total"':''}><td>${c.label}</td>${allCodes.map(code=>`<td>${t[code]||0}</td>`).join('')}<td class="stats-sum">${lessonHoursTotal(t)}</td><td class="stats-gap"></td><td>${t['行']||0}</td></tr>`;
+      html += `<tr${c.total?' class="stats-total"':''}><td>${c.label}</td>${allCodes.map(code=>`<td>${t[code]||0}</td>`).join('')}<td class="stats-sum">${lessonHoursTotal(t)}</td>${evCols.length?'<td class="stats-gap"></td>':''}${evCols.map(code=>`<td>${t[code]||0}</td>`).join('')}</tr>`;
     });
     html += '</tbody></table>';
     const rows = hoursComparisonRows(g).map(x=>[x.label, c=>x.count(c.s.periodTally[g]), x.need]);
@@ -5761,14 +5874,14 @@ function renderSettingsTab(){
   populateTermSelect('setTerm3Start', state.meta.term3StartMonth);
   document.getElementById('presetClub').value = state.presets.club.join('、');
   document.getElementById('presetLunch').value = state.presets.lunch.join('、');
-  document.getElementById('presetPeriod').value = state.presets.period.join('、');
   document.getElementById('presetWeeklyDuty').value = state.presets.weeklyDuty.join('、');
   renderRequiredHoursEditor();
+  renderPeriodCodesEditor();
   refreshDataDirUI();
   [1,2,3].forEach(g=>{ document.getElementById('setClassCountG'+g).value = state.classCounts['g'+g]; });
   ['setSchoolName','setVersionLabelMonthly','setVersionLabelAnnual','setFiscalYear','setTerm2Start','setTerm3Start',
    'setSupportClassEnabled','setVersionModeMonthly','setVersionModeAnnual','setClassCountG1','setClassCountG2','setClassCountG3',
-   'presetClub','presetLunch','presetPeriod','presetWeeklyDuty',
+   'presetClub','presetLunch','presetWeeklyDuty',
    'btnImportPrevYearEvents','setColorHoliday','setColorAbsent','setColorExtra','btnResetColors',
    'holidayOvrDate','holidayOvrType','holidayOvrLabel','btnHolidayOvrSave'].forEach(id=>{
     const el = document.getElementById(id);
@@ -5784,12 +5897,12 @@ function renderRequiredHoursEditor(){
   if(!wrap) return;
   const list = state.subjects;
   const dis = editUnlocked ? '' : ' disabled';
-  let html = '<div class="hscroll" style="overflow-x:auto;"><table class="stats-table subj-table"><thead><tr><th>教科名</th><th>区分</th><th>記号</th><th>短い書き方</th><th>1年</th><th>2年</th><th>3年</th><th></th></tr></thead><tbody>';
+  let html = '<div class="hscroll" style="overflow-x:auto;"><table class="stats-table subj-table"><thead><tr><th>教科名</th><th>区分</th><th>記号(授業の記号の表から)</th><th>短い書き方</th><th>1年</th><th>2年</th><th>3年</th><th></th></tr></thead><tbody>';
   list.forEach((sub,i)=>{
     html += `<tr data-i="${i}">`
       + `<td><input type="text" class="subj-name" value="${escapeHtml(sub.name)}" style="width:88px;"${dis}></td>`
       + `<td><select class="subj-kind"${dis}><option value="教科"${sub.kind!=='その他'?' selected':''}>教科</option><option value="その他"${sub.kind==='その他'?' selected':''}>教科以外</option></select></td>`
-      + `<td><input type="text" class="subj-code" value="${escapeHtml(sub.code)}" maxlength="2" style="width:40px;text-align:center;"${dis}></td>`
+      + `<td style="text-align:center;">${escapeHtml(periodCodeList().filter(p=>p.kind==='subject' && p.subject===sub.name).map(p=>p.code).join('・'))}</td>`
       + `<td><input type="text" class="subj-alias" value="${escapeHtml(sub.aliases.join('、'))}" style="width:120px;"${dis}></td>`
       + ['g1','g2','g3'].map(g=>`<td><input type="number" min="0" step="5" style="width:62px;" data-grade="${g}" class="req-hours-input" value="${Number(state.requiredHours[g][sub.name])||0}"${dis}></td>`).join('')
       + `<td style="white-space:nowrap;"><button type="button" class="subj-up" title="上へ"${dis||(i===0?' disabled':'')}>↑</button><button type="button" class="subj-down" title="下へ"${dis||(i===list.length-1?' disabled':'')}>↓</button> <button type="button" class="subj-del danger"${dis}>削除</button></td>`
@@ -5813,17 +5926,6 @@ function renderRequiredHoursEditor(){
     if(!editUnlocked) return;
     list[idxOf(e.target)].kind = e.target.value==='その他' ? 'その他' : '教科'; after();
   }));
-  wrap.querySelectorAll('.subj-code').forEach(inp=> inp.addEventListener('change', e=>{
-    if(!editUnlocked) return;
-    const sub = list[idxOf(e.target)], code = e.target.value.trim();
-    if(code && RESERVED_PERIOD_CODES.includes(code)){ alert(`「${code}」は数え方の決まりがある記号なので、教科の記号にはできません(「1」〜「6」「行」「欠」「●」「○」)。`); e.target.value = sub.code; return; }
-    const other = list.find(x=>x!==sub && x.code && x.code===code);
-    if(code && other){ alert(`「${code}」は「${other.name}」の記号になっています。ほかの文字にしてください。`); e.target.value = sub.code; return; }
-    sub.code = code;
-    // 予定入力のマスの候補にも足す(マスを押したときに選べるように)
-    if(code && !state.presets.period.includes(code)){ state.presets.period.push(code); renderDatalists(); }
-    after();
-  }));
   wrap.querySelectorAll('.subj-alias').forEach(inp=> inp.addEventListener('change', e=>{
     if(!editUnlocked) return;
     list[idxOf(e.target)].aliases = e.target.value.split(/[、,，\s]+/).map(x=>x.trim()).filter(Boolean); after();
@@ -5839,7 +5941,9 @@ function renderRequiredHoursEditor(){
   wrap.querySelectorAll('.subj-del').forEach(b=> b.addEventListener('click', e=>{
     if(!editUnlocked) return;
     const sub = list[idxOf(e.target)];
-    if(!confirm(`「${sub.name}」を教科の一覧から消します。標準時数も消えます。\n(実績タブでこの教科を入れたコマは消えず、「(目標なし)」として残ります。記号「${sub.code||'なし'}」を入れた予定入力のマスは、教科の決まっていない授業として数えます)\nよろしいですか？`)) return;
+    const linked = periodCodeList().filter(p=>p.kind==='subject' && p.subject===sub.name);
+    if(!confirm(`「${sub.name}」を教科の一覧から消します。標準時数も消えます。\n(実績タブでこの教科を入れたコマは消えず、「(目標なし)」として残ります。${linked.length ? `授業の記号${quoteCodes(linked.map(p=>p.code))}は「授業(教科は実績タブで入れる)」に変えます。` : ''})\nよろしいですか？`)) return;
+    linked.forEach(p=>{ p.kind = 'lesson'; p.subject = ''; }); periodCodesVer++;
     list.splice(idxOf(e.target), 1);
     ['g1','g2','g3'].forEach(g=>{ delete state.requiredHours[g][sub.name]; });
     after();
@@ -5859,7 +5963,121 @@ function renderRequiredHoursEditor(){
     if(!confirm('教科の一覧と標準時数を、学習指導要領の初めの値に戻します。足した教科や、変えた名前・時数はなくなります。\nよろしいですか？')) return;
     state.subjects = defaultSubjects();
     state.requiredHours = defaultRequiredHours();
+    // 授業の記号が、なくなった教科を指していたら「授業」にする
+    periodCodeList().forEach(p=>{ if(p.kind==='subject' && !state.subjects.some(x=>x.name===p.subject)){ p.kind = 'lesson'; p.subject = ''; } }); periodCodesVer++;
+    after(); renderPeriodCodesEditor();
+  });
+}
+// 授業の記号の表(2026-12-10)。1行=1つの記号。記号・説明・数え方・教科・見た目を直せる
+function periodCodeUsage(){
+  // 予定入力の①〜⑥で、それぞれの記号が何マス使われているか(1〜3年と特別支援学級)
+  const used = {};
+  Object.values(state.days||{}).forEach(rec=>{
+    if(!rec || !rec.periods) return;
+    ['g1','g2','g3','g4'].forEach(g=> (rec.periods[g]||[]).forEach(v=>{ const c = String(v||'').trim(); if(c) used[c] = (used[c]||0)+1; }));
+  });
+  return used;
+}
+function replacePeriodCodeInData(oldCode, newCode){
+  let n = 0;
+  Object.values(state.days||{}).forEach(rec=>{
+    if(!rec || !rec.periods) return;
+    ['g1','g2','g3','g4'].forEach(g=>{ const arr = rec.periods[g]; if(Array.isArray(arr)) arr.forEach((v,i)=>{ if(String(v||'').trim()===oldCode){ arr[i] = newCode; n++; } }); });
+  });
+  Object.values(state.basePeriods||{}).forEach(arr=>{ if(Array.isArray(arr)) arr.forEach((v,i)=>{ if(String(v||'').trim()===oldCode) arr[i] = newCode; }); });
+  return n;
+}
+function renderPeriodCodesEditor(){
+  const wrap = document.getElementById('periodCodesWrap');
+  if(!wrap) return;
+  const list = state.periodCodes;
+  const dis = editUnlocked ? '' : ' disabled';
+  const used = periodCodeUsage();
+  const subjOpts = sel => '<option value="">(教科を選ぶ)</option>' + subjectNames().map(n=>`<option value="${escapeHtml(n)}"${n===sel?' selected':''}>${escapeHtml(n)}</option>`).join('');
+  let html = '<div class="hscroll" style="overflow-x:auto;"><table class="stats-table subj-table pc-table"><thead><tr><th>記号</th><th>説明(凡例に出す)</th><th>数え方</th><th>教科</th><th>見た目</th><th>使っているマス</th><th></th></tr></thead><tbody>';
+  list.forEach((p,i)=>{
+    const needKind = !p.kind;
+    const needSubj = p.kind==='subject' && !p.subject;
+    html += `<tr data-i="${i}">`
+      + `<td><input type="text" class="pc-code" value="${escapeHtml(p.code)}" maxlength="3" style="width:44px;text-align:center;"${dis}></td>`
+      + `<td><input type="text" class="pc-label" value="${escapeHtml(p.label)}" style="width:110px;" placeholder="(凡例に出さない)"${dis}></td>`
+      + `<td><select class="pc-kind"${dis}${needKind?' style="border-color:var(--warn);"':''}>${needKind?'<option value="" selected>(選んでください)</option>':''}${PERIOD_KINDS.map(([v,l])=>`<option value="${v}"${v===p.kind?' selected':''}>${l}</option>`).join('')}</select></td>`
+      + `<td>${p.kind==='subject' ? `<select class="pc-subj"${dis}${needSubj?' style="border-color:var(--warn);"':''}>${subjOpts(p.subject)}</select>` : ''}</td>`
+      + `<td><select class="pc-style"${dis}><option value="">ふつう</option><option value="small"${p.style==='small'?' selected':''}>小さく</option></select></td>`
+      + `<td style="text-align:right;">${used[p.code]||0}</td>`
+      + `<td style="white-space:nowrap;"><button type="button" class="pc-up" title="上へ"${dis||(i===0?' disabled':'')}>↑</button><button type="button" class="pc-down" title="下へ"${dis||(i===list.length-1?' disabled':'')}>↓</button> <button type="button" class="pc-del danger"${dis}>削除</button></td>`
+      + '</tr>';
+  });
+  html += '</tbody></table></div>';
+  if(list.some(p=>!p.kind)) html += '<p class="hint" style="color:var(--warn);margin:6px 0 0;">「数え方」を選んでいない記号は、時数に数えません。</p>';
+  // 予定入力で使っているのに表にない記号(以前と同じく授業として数えている)
+  const unknown = Object.keys(used).filter(c=>!periodCodeMap().has(c));
+  if(unknown.length){
+    html += `<div class="hint" style="margin:8px 0 0;padding:6px 8px;border:1px solid var(--warn);border-radius:6px;">予定入力で使っているのに、この表にない記号があります(今は「授業」として数えています): `
+      + unknown.map(c=>`<button type="button" class="pc-addunknown tiny" data-code="${escapeHtml(c)}"${dis}>「${escapeHtml(c)}」(${used[c]}マス)を表に足す</button>`).join(' ') + '</div>';
+  }
+  html += `<div style="margin-top:8px;display:flex;gap:8px;"><button type="button" id="btnPcAdd"${dis}>＋ 記号を足す</button><button type="button" id="btnPcReset" class="ghost"${dis}>初めの値に戻す</button></div>`;
+  wrap.innerHTML = html;
+  const after = ()=>{
+    periodCodesVer++;
+    state.presets.period = list.map(p=>p.code); // マスの候補
+    renderDatalists();
+    markDirty();
+    renderPeriodCodesEditor();
+    renderRequiredHoursEditor(); // 教科の表の「記号」の列
+  };
+  const idxOf = el => Number(el.closest('tr').dataset.i);
+  wrap.querySelectorAll('.pc-code').forEach(inp=> inp.addEventListener('change', e=>{
+    if(!editUnlocked) return;
+    const p = list[idxOf(e.target)], code = e.target.value.trim(), old = p.code;
+    if(!code){ alert('記号が空です。文字を入れてください(消すときは「削除」を押します)。'); e.target.value = old; return; }
+    if(code===old) return;
+    if(list.some(x=>x!==p && x.code===code)){ alert(`「${code}」はもう表にあります。ほかの文字にしてください。`); e.target.value = old; return; }
+    p.code = code;
+    periodCodesVer++; // 下で画面を描き直す前に、記号の表の覚え(periodCodeMap)を新しくする
+    const n = used[old]||0;
+    if(n && confirm(`予定入力で「${old}」と入れたマスが ${n} か所あります。これらも「${code}」に置き換えますか？\n(「キャンセル」にすると、入力済みのマスは「${old}」のまま残り、表にない記号として授業に数えます)`)){
+      captureUndoPoint();
+      replacePeriodCodeInData(old, code);
+      refreshAll();
+    }
     after();
+  }));
+  wrap.querySelectorAll('.pc-label').forEach(inp=> inp.addEventListener('change', e=>{ if(!editUnlocked) return; list[idxOf(e.target)].label = e.target.value.trim(); after(); }));
+  wrap.querySelectorAll('.pc-kind').forEach(sel=> sel.addEventListener('change', e=>{
+    if(!editUnlocked) return;
+    const p = list[idxOf(e.target)]; p.kind = e.target.value;
+    if(p.kind!=='subject') p.subject = '';
+    after();
+  }));
+  wrap.querySelectorAll('.pc-subj').forEach(sel=> sel.addEventListener('change', e=>{ if(!editUnlocked) return; list[idxOf(e.target)].subject = e.target.value; after(); }));
+  wrap.querySelectorAll('.pc-style').forEach(sel=> sel.addEventListener('change', e=>{ if(!editUnlocked) return; list[idxOf(e.target)].style = e.target.value==='small' ? 'small' : ''; after(); refreshAll(); }));
+  const move = (i, d)=>{ const j = i+d; if(j<0 || j>=list.length) return; [list[i], list[j]] = [list[j], list[i]]; after(); };
+  wrap.querySelectorAll('.pc-up').forEach(b=> b.addEventListener('click', e=>{ if(editUnlocked) move(idxOf(e.target), -1); }));
+  wrap.querySelectorAll('.pc-down').forEach(b=> b.addEventListener('click', e=>{ if(editUnlocked) move(idxOf(e.target), 1); }));
+  wrap.querySelectorAll('.pc-del').forEach(b=> b.addEventListener('click', e=>{
+    if(!editUnlocked) return;
+    const p = list[idxOf(e.target)], n = used[p.code]||0;
+    if(!confirm(`記号「${p.code}」を表から消します。マスの候補からもなくなります。${n ? `\n予定入力で「${p.code}」と入れたマス(${n} か所)は消えずに残り、表にない記号として授業に数えます。` : ''}\nよろしいですか？`)) return;
+    list.splice(idxOf(e.target), 1); after();
+  }));
+  wrap.querySelectorAll('.pc-addunknown').forEach(b=> b.addEventListener('click', e=>{
+    if(!editUnlocked) return;
+    list.push({code:e.target.dataset.code, label:'', kind:'', subject:'', style:''}); after();
+  }));
+  const add = document.getElementById('btnPcAdd');
+  if(add) add.addEventListener('click', ()=>{
+    if(!editUnlocked) return;
+    let n = 1, code = '新'; while(list.some(x=>x.code===code)) code = '新' + (++n);
+    list.push({code, label:'', kind:'', subject:'', style:''}); // 数え方は選んでもらう(選ぶまでは数えない)
+    after();
+    const inputs = wrap.querySelectorAll('.pc-code'); const last = inputs[inputs.length-1]; if(last){ last.focus(); last.select(); }
+  });
+  const reset = document.getElementById('btnPcReset');
+  if(reset) reset.addEventListener('click', ()=>{
+    if(!editUnlocked) return;
+    if(!confirm('授業の記号の表を、初めの値に戻します。足した記号や、変えた数え方・説明はなくなります(予定入力で入れたマスはそのまま残ります)。\nよろしいですか？')) return;
+    state.periodCodes = defaultPeriodCodes(); after();
   });
 }
 // 教科の名前を変える。標準時数と、実績タブで入れた教科(書き換えたコマ・学級の時間割)も新しい名前にする
@@ -5867,6 +6085,7 @@ function renameSubject(oldName, newName){
   if(oldName===newName) return;
   const sub = state.subjects.find(x=>x.name===oldName);
   if(sub) sub.name = newName;
+  (state.periodCodes||[]).forEach(p=>{ if(p.subject===oldName) p.subject = newName; }); periodCodesVer++;
   ['g1','g2','g3'].forEach(g=>{
     const rh = state.requiredHours[g];
     if(Object.prototype.hasOwnProperty.call(rh, oldName)){ rh[newName] = rh[oldName]; delete rh[oldName]; }
@@ -5900,7 +6119,6 @@ function bindPresetInput(elId, presetKey){
 }
 bindPresetInput('presetClub','club');
 bindPresetInput('presetLunch','lunch');
-bindPresetInput('presetPeriod','period');
 bindPresetInput('presetWeeklyDuty','weeklyDuty');
 document.getElementById('setTerm2Start').addEventListener('change', (e)=>{
   if(!editUnlocked) return;
@@ -6214,6 +6432,7 @@ document.getElementById('btnHolidayOvrSave').addEventListener('click', ()=>{
 document.getElementById('helpBody').innerHTML = `
   <h4>更新履歴</h4>
   <ul class="changelog">
+    <li><strong>2026-12-10</strong>: 設定タブに「授業の記号」の表を作りました。予定入力の①〜⑥の候補・授業時数の合計に入れるか・実績・欠時数・学校行事の時数・見た目(小さく)・月間予定表の凡例を、この表1つで決めます。記号を変えると入力済みのマスも置き換えられます。○は●と同じく実績で「教科が未入力」に、授業の候補から「弁」を外しました。増加時数のうち、行事の記号のコマを分けて出します</li>
     <li><strong>2026-12-10</strong>: 設定タブの必要時数の表を「教科と標準時数」にし、教科を足す・消す・名前を変える・並べ替えられるようにしました(区分・予定入力の記号・短い書き方も変えられます)。教育課程編成タブの「必要時数との比較」と「道徳・学活・総合の一覧」は、この教科の一覧から作ります(「学活」は教科名の「特別活動」で出ます)</li>
     <li><strong>2026-12-10</strong>: 使い方や設定の説明に残っていた古いタブの名前(「時数・集計」「給食」)を「教育課程編成」に直しました</li>
     <li><strong>2026-12-09</strong>: 予定入力の「放課後」のマスに薄く出ていた「空欄=あり」をなくしました(マスが狭く「空欄=あ」と切れて見えていたため。説明は列の見出しにマウスを当てると出ます)</li>
@@ -6367,6 +6586,16 @@ document.getElementById('helpBody').innerHTML = `
 
   <h4>職場サーバー等で共有する場合の同時編集への注意</h4>
   <p>このアプリには、複数人が同時に編集した場合の排他制御(片方の変更を待たせる仕組み)はありません。.jsファイルを職場サーバーなど複数人がアクセスできる場所に置いている場合、同時に編集して保存すると、後から保存した方の内容で上書きされてしまいます。これを防ぐ簡易的な仕組みとして、「編集する」を押した時点の状態を記録しており、直近15分以内に別の先生が編集している場合は、編集を始める前に確認メッセージが表示されます。また、閲覧のみの状態でも、画面上部に「⚠ ○○先生が編集中(◯◯:◯◯〜)」と表示されることがあります。ただしこれはあくまで簡易的な目安です。基本的には「編集は同時に1人だけ」という運用を徹底してください。</p>
+
+  <h4>授業の記号(①〜⑥に入れる記号と数え方)</h4>
+  <p>設定タブの「基本時間割・標準時数」の「授業の記号」で、予定入力の授業のマスに入れる記号と、その数え方を決めます。マスを押したときの候補も、この表の並びで出ます。</p>
+  <ul>
+    <li>数え方: 「授業(教科は実績タブで入れる)」(1〜6・●・○)、「教科として数える」(道=道徳、総=総合、学=特別活動、音=音楽)、「行事(学校行事の時数)」(行)、「欠時(欠時数)」(欠)、「数えない(印だけ)」。授業時数の合計に入るのは「授業」と「教科として数える」です。</li>
+    <li>ふだん授業がないコマに入れたときは、「欠時」「数えない」のほかは増加時数に数えます。行事の記号は、教育課程編成タブで「増加時数のうち、行事のコマ」として分けて出ます。</li>
+    <li>説明: 入れると、月間予定表と Excel の凡例に出ます(例: ●特別時間割)。見た目: 「小さく」にすると、予定入力で小さく出ます(●など、大きく見える記号に)。</li>
+    <li>記号を変えると(例: ●を◆に)、これまで入れたマスも置き換えるかを聞きます。記号を足すときは、数え方を選んでください(選ぶまでは数えません)。</li>
+    <li>予定入力で使っているのに表にない記号があると、表の下に出ます(その記号は授業として数えています)。「表に足す」で数え方を決められます。</li>
+  </ul>
 
   <h4>教科と標準時数を変える</h4>
   <p>設定タブの「基本時間割・標準時数」の「教科と標準時数」で、教科を足す・消す・名前を変える・並べ替えることができます(学習指導要領が変わったときなど)。1行が1つの教科です。</p>
