@@ -367,3 +367,10 @@ Excel出力の関数(`exportTeacherMonthlyXlsx`等)は内部で`downloadBytes(by
 - `fitGridHeight` は `fitScrollBoxesOnce` を2回呼ぶ(家庭用は表と翌月の予定が横に並ぶので、1回目は隣がまだ長く「下に続きがある」と見えてしまう)。子の下の margin も数える。
 - 高さ合わせを MutationObserver の `requestAnimationFrame`(画面が隠れていると止まる)から切り離し、`setTimeout` で動かす。
 - 1366×768 で、月間(教員用・家庭用)の12か月すべて・年間予定表・予定入力で、ページの高さが画面と同じになることを確かめた。
+
+## 再起動のたびにフォルダを選ぶ画面になる件(2026-12-09・調べている途中)
+
+- ユーザー: 「パソコンを再起動すると、毎回、編集時にフォルダの指定を求められます」。出るのは許可の小さな窓ではなく、フォルダを選ぶ画面。アプリは共有サーバーから開いている。
+- 本来は、IndexedDB に覚えたフォルダ(`dataDirHandle`)に対して `requestPermission` で許可の窓を出すだけのはず。それが失敗して `chooseDataDir` に落ちている。原因はまだ分からない(ブラウザがフォルダを覚えていない/許可の確認で例外が出る/共有サーバーにすぐつながらない、など)。
+- 手当て: `prepareFolderForEdit` で、使えなかった理由を確認メッセージに出し、localStorage `eventapp_dirProblem` に残して設定タブの「データのフォルダ」の横にも出す(`setDirProblem`)。開くのに例外が出たら1.5秒待って1回だけやり直す。フォルダを一度選んだことは `eventapp_dirChosenOnce` に残し、IndexedDB から消えていたら「覚えていなかった」と分かるようにした。
+- 次にやること: ユーザーから理由の文を聞いて、本当の原因を直す。
