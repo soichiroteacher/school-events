@@ -104,6 +104,7 @@
   /* 時数・集計・給食: 月を選ぶ欄と表の切り替えボタンを、上の帯のすぐ下に固定する(2026-12-09)。--topbar-h は JS で入れる */
   .section-head{position:sticky;top:var(--topbar-h,96px);z-index:20;background:var(--panel);margin:-12px -12px 0;padding:10px 12px 6px;}
   .section-bar{position:sticky;top:calc(var(--topbar-h,96px) + var(--sechead-h,44px));z-index:19;background:var(--panel);display:flex;flex-wrap:wrap;gap:6px;margin:0 -12px 10px;padding:4px 12px 10px;border-bottom:1px solid var(--line);}
+  .section-bar.no-head{top:var(--topbar-h,96px);margin:0 0 10px;padding:10px 4px;}
   .section-bar button{font-size:14px;padding:6px 12px;border-radius:16px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;font-family:inherit;}
   .section-bar button.active{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700;}
   /* 長い表の見出し(1行目)も、上の帯の下に固定する */
@@ -474,7 +475,7 @@
   <button class="tab" data-tab="preview-annual">年間予定表</button>
   <button class="tab" data-tab="stats">教育課程編成</button>
   <button class="tab" data-tab="actuals">実績</button>
-  <button class="tab" data-tab="settings">設定(学校名・祝休日)</button>
+  <button class="tab" data-tab="settings">設定</button>
 </nav>
 </div>
 <div id="fileBanner" class="banner info" style="display:none;margin:8px 16px;font-size:14px;"></div>
@@ -615,6 +616,7 @@
 </main>
 
 <main class="narrow" id="mainSettings" style="display:none;">
+  <div class="section-bar no-head" id="settingsSectionBar" role="tablist" aria-label="見る設定"></div>
   <div id="tab-settings">
     <div class="panel">
       <h2>学校情報</h2>
@@ -1049,7 +1051,7 @@
 // 同じ日に複数回更新した場合に見分けがつくよう、時刻まで含める。
 // 画面右上のバッジに表示するほか、保存時にデータファイルのmetaにも書き込まれるため、
 // 「このファイルはいつの時点のアプリで保存されたか」も後から確認できる。
-const APP_VERSION = '2026-12-09 21:30';
+const APP_VERSION = '2026-12-09 22:00';
 
 const DOW = ['日','月','火','水','木','金','土'];
 
@@ -5002,19 +5004,28 @@ const STATS_SECTION_LABELS = [
   ['授業日数', '授業日数'], ['給食', '給食'], ['授業時数', '授業時数'], ['学校行事', '学校行事'],
   ['欠時数', '欠時数・増加時数'], ['道徳・学活・総合', '道徳・学活・総合の一覧'], ['曜日・時限', '曜日・時限別']
 ];
+// 設定タブ(2026-12-09。ユーザー「設定タブの内容も長くなってるので、先ほどと同様に見やすく」)
+const SETTINGS_SECTION_LABELS = [
+  ['学校情報', '学校情報'], ['表示の色', '表示の色'],
+  ['基本の時間割', '時間割・必要時数'], ['必要時数', '時間割・必要時数'],
+  ['祝日・休業日', '祝日・休業日'], ['祝日の例外', '祝日・休業日'],
+  ['入力候補', '入力候補'], ['印刷部数', '印刷部数の記録'],
+  ['データのフォルダ', 'データ・バックアップ'], ['データファイル', 'データ・バックアップ'], ['テストデータ', '見本データ']
+];
 function applySectionSwitch(wrap, barId, storeKey, labels){
   const bar = document.getElementById(barId);
   let panels = [...wrap.children].filter(el=>el.classList.contains('panel'));
   if(!bar || !panels.length) return;
-  const keyOf = p=>{ const t = (p.querySelector('h2')||{}).textContent||''; const hit = labels.find(([k])=>t.startsWith(k)); return hit ? hit[0] : t; };
+  // ボタンの文字が同じ表は、1つのボタンでまとめて出す(設定タブで、祝日の2つの表などを一緒に出すため)
+  const keyOf = p=>{ const t = (p.querySelector('h2')||{}).textContent||''; const hit = labels.find(([k])=>t.startsWith(k)); return hit ? hit[1] : t; };
   // labels の並びの順に、表を並べ直す(labels にない表は後ろへ)
-  const rank = p=>{ const i = labels.findIndex(([k])=>k===keyOf(p)); return i<0 ? labels.length : i; };
+  const rank = p=>{ const t = (p.querySelector('h2')||{}).textContent||''; const i = labels.findIndex(([k])=>t.startsWith(k)); return i<0 ? labels.length : i; };
   panels = panels.map((p,i)=>({p,i})).sort((a,b)=> rank(a.p)-rank(b.p) || a.i-b.i).map(x=>x.p);
   panels.forEach(p=> wrap.appendChild(p));
-  const labelOf = p=>{ const t = (p.querySelector('h2')||{}).textContent||''; const hit = labels.find(([k])=>t.startsWith(k)); return hit ? hit[1] : t; };
   let cur = ''; try{ cur = localStorage.getItem(storeKey)||''; }catch(e){}
   if(!panels.some(p=>keyOf(p)===cur)) cur = keyOf(panels[0]);
-  bar.innerHTML = panels.map(p=>`<button type="button" data-sec="${escapeHtml(keyOf(p))}" class="${keyOf(p)===cur?'active':''}">${escapeHtml(labelOf(p))}</button>`).join('');
+  const keys = [...new Set(panels.map(keyOf))];
+  bar.innerHTML = keys.map(k=>`<button type="button" data-sec="${escapeHtml(k)}" class="${k===cur?'active':''}">${escapeHtml(k)}</button>`).join('');
   const show = key=>{
     panels.forEach(p=>{ p.style.display = keyOf(p)===key ? '' : 'none'; });
     bar.querySelectorAll('button').forEach(b=> b.classList.toggle('active', b.dataset.sec===key));
@@ -5674,6 +5685,9 @@ function renderBasePeriodsSettings(){
   });
 }
 function renderSettingsTab(){
+  // 表をボタンで1つずつ出す(最初の1回だけ並べ直してボタンを作る。中身は下で毎回入れ直す)
+  const sw = document.getElementById('tab-settings');
+  if(!sw.dataset.sectioned){ applySectionSwitch(sw, 'settingsSectionBar', 'eventapp_settingsSection', SETTINGS_SECTION_LABELS); sw.dataset.sectioned = '1'; }
   updateFileVersionInfo();
   document.getElementById('setSchoolName').value = state.meta.schoolName || '';
   document.getElementById('setVersionLabelMonthly').value = state.meta.versionLabelMonthly || '';
@@ -6128,6 +6142,7 @@ document.getElementById('btnHolidayOvrSave').addEventListener('click', ()=>{
 document.getElementById('helpBody').innerHTML = `
   <h4>更新履歴</h4>
   <ul class="changelog">
+    <li><strong>2026-12-09</strong>: 「設定(学校名・祝休日)」タブの名前を「設定」にしました。中の表は、上のボタン(学校情報・表示の色・時間割・必要時数・祝日・休業日・入力候補・印刷部数の記録・データ・バックアップ・見本データ)で1つずつ切り替えて見るようにしました</li>
     <li><strong>2026-12-09</strong>: 教育課程編成タブの表の並びを、授業日数・給食・授業時数・学校行事・欠時数・増加時数・道徳・学活・総合の一覧・曜日・時限別の順にしました</li>
     <li><strong>2026-12-09</strong>: 「給食」タブと「時数・集計」タブを1つにし、「教育課程編成」タブにしました。初めは学期と年間計だけを出し、月はチェックを入れた月だけ列に足します(いくつでも)。授業日数の週数・学校行事の「教員のみの内容がある日数」・授業時数の「欠」の列はなくしました。欠時数・増加時数は学年ごとに分け、あった日の一覧(増加は何を入れたか)を出します。「必要時数との比較」と「授業時数の内訳」は「授業時数」にまとめました。給食の3つの表は1つにまとめ、給食のない日の一覧はたためるようにしました</li>
     <li><strong>2026-12-09</strong>: 時数・集計タブと給食タブの表を、上のボタンで1つずつ切り替えて見るようにしました。月を選ぶ欄・ボタン・表の見出しは、下の方を見ていても画面の上に残ります</li>

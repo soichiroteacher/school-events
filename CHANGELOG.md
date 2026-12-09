@@ -2,6 +2,7 @@
 
 先生向けの細かな更新履歴は、アプリ内の「使い方 / マニュアル」→「更新履歴」にもあります。変更の経緯は TODO.md に詳しく残しています。
 
+- 2026-12-09 設定タブ: 名前を「設定」に。表をボタンで切り替え(`SETTINGS_SECTION_LABELS`。同じボタンの文字の表はまとめて出す。`applySectionSwitch` のキーをボタンの文字にした)
 - 2026-12-09 教育課程編成タブの表の並び: 授業日数・給食・授業時数・学校行事・欠時数・増加時数・一覧・曜日別(`STATS_SECTION_LABELS` の順に `applySectionSwitch` が並べ直す)
 - 2026-12-09 「給食」と「時数・集計」を1つのタブ「教育課程編成」に(`data-tab="stats"` のまま。`renderMealsPanel`)。月はチェックで複数(`statsSelMonths`、初めはなし)。授業日数の週数・教員のみの日数・授業時数の「欠」の列を削除。欠時数/増加時数を学年ごとに分け、あった日の一覧(`listAbsentExtraDays`)。必要時数との比較と内訳を「授業時数」に。給食のない日はたためる(`details`)
 - 2026-12-09 時数・集計タブと給食タブ: 表(.panel)を上のボタンで1つずつ出す(`applySectionSwitch`、localStorage `eventapp_statsSection`・`eventapp_mealsSection`)。月を選ぶ欄(`.section-head`)・ボタン(`.section-bar`)・表の見出しを上に固定(`--topbar-h`・`--sechead-h`・`--secbar-h`)
