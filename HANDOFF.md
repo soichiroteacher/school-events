@@ -381,3 +381,11 @@ Excel出力の関数(`exportTeacherMonthlyXlsx`等)は内部で`downloadBytes(by
 - 時刻は欄を分けず、行事名に書いてもらう。`stripTimeNotes(text)` が、行事(全角スペース区切り)ごとに、時刻の入ったかっこ書き(半角・全角のかっこ、`15:00`・`15：00`・`15時`・`15時半`・全角数字)と、かっこのない時刻(`数検 15:00～`)を消す。時刻のないかっこ書き(`期末テスト(1日目)`)と `5時間授業` は残す。
 - 使う場所は `buildAnnualEventParts`(`keepPeriods` のないとき = 年間予定表の画面・Excel)。頭の①②を消す `stripPeriodPrefixes` と同じ所。`isParentVisitItem` も消したあとの名前と比べる(家庭用で太字が外れないように)。
 - 月間予定表・予定入力・時数の一覧(`keepPeriods:true`)には時刻が残る。
+
+## 行事の時刻を選ぶ(2026-12-09)
+
+- ユーザー: 「時間を選択して、どこまで表示するか選べるようにしてほしい」「選択できる形にしてほしい」。始まりと終わり、出す先は「月間」「年間」のチェック、とユーザーと決めた。
+- データ: 日ごとの `eventTimes`(行事名 -> `{start:'15:00', end:'', monthly:true, annual:false}`)。`emptyDayRecord`・`migrateDayRecord`(`normalizeEventTimes`)・空の日の判定に足した。行事名で持つのは `parentVisit` と同じ考え(名前を変えたときは、パネルの `evPanelItems` の `it.time` がついていき、`writeEventItems` で新しい名前で書き直す)。
+- 画面: 右のパネルの各行事に「時刻:」(時 `EVENT_TIME_HOURS` 6〜21・分 `EVENT_TIME_MINS` 5分ごと の選択。`eventTimeSelectHtml`)。始まりを選ぶと「時刻を出す: 月間・年間」と「時刻を消す」が出る。初めは月間だけ。
+- 出し方: 月間予定表(画面・Excel・家庭用の翌月の予定)は `eventTextFor(it,'monthly')`。年間予定表は `buildAnnualEventParts` で、行事ごとに `stripTimeNotes(stripPeriodPrefixes(t)) + annualTimeSuffix(rec, t)`(元の名前で探す)。予定入力の表のマスにも小さく出す(`.ev-time`)。`isParentVisitItem` は時刻を消した名前とも比べる。
+- 見本データ: 9/1 の避難訓練に 13:30〜14:30(月間だけ)。

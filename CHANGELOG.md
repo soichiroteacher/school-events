@@ -2,6 +2,7 @@
 
 先生向けの細かな更新履歴は、アプリ内の「使い方 / マニュアル」→「更新履歴」にもあります。変更の経緯は TODO.md に詳しく残しています。
 
+- 2026-12-09 行事の時刻を右のパネルで選ぶ(`rec.eventTimes` = 行事名 -> {start,end,monthly,annual}、`eventTextFor`・`annualTimeSuffix`)。「月間」「年間」のチェックで出す予定表を選ぶ
 - 2026-12-09 行事名に付けた時刻を年間予定表(画面・Excel)では出さない(`stripTimeNotes`。`buildAnnualEventParts` で `stripPeriodPrefixes` と一緒に使う。保護者来校の判定も合わせた)
 - 2026-12-09 再起動のたびに「編集する」でフォルダを選ぶ画面になる件: 前に選んだフォルダが使えなかった理由を確認メッセージと設定タブに出す(`setDirProblem`、localStorage `eventapp_dirProblem`)。開くのに失敗したら1.5秒待って1回だけやり直す
 - 2026-12-03 月間予定表(教員用)のメモ一覧を表と同じスクロールの枠の中へ(2重のスクロールが残っていた)。高さ合わせを2回測る形にし(横に並ぶ翌月の予定の枠のため)、子の下の margin も数える。高さ合わせを requestAnimationFrame から切り離した

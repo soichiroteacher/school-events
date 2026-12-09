@@ -263,6 +263,12 @@
   .ev-swatch{font-size:12px;}
   .ev-periods{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:3px;font-size:11.5px;color:var(--ink-soft);padding-left:18px;}
   .ev-periods span{margin-right:4px;}
+  /* 行事の時刻(2026-12-09) */
+  .ev-timerow{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:3px 4px;font-size:12.5px;padding-left:18px;}
+  .ev-timerow select{font-size:13px;padding:2px 3px;font-family:inherit;}
+  .ev-timerow .ev-timeshow{display:flex;align-items:center;gap:8px;margin-left:10px;}
+  .ev-timerow label{display:flex;align-items:center;gap:3px;cursor:pointer;}
+  .ev-time{font-size:0.85em;}
   .ev-period-btn{border:1px solid var(--line);background:#fff;border-radius:4px;font-size:13px;line-height:1;padding:3px 5px;cursor:pointer;color:var(--ink-soft);font-family:inherit;}
   .ev-period-btn.on{background:var(--accent);border-color:var(--accent);color:#fff;}
   .ev-period-btn:disabled{cursor:default;opacity:.6;}
@@ -1029,7 +1035,7 @@
 // 同じ日に複数回更新した場合に見分けがつくよう、時刻まで含める。
 // 画面右上のバッジに表示するほか、保存時にデータファイルのmetaにも書き込まれるため、
 // 「このファイルはいつの時点のアプリで保存されたか」も後から確認できる。
-const APP_VERSION = '2026-12-09 11:00';
+const APP_VERSION = '2026-12-09 14:00';
 
 const DOW = ['日','月','火','水','木','金','土'];
 
@@ -1306,7 +1312,8 @@ function emptyDayRecord(){
     schoolDay:{g1:null,g2:null,g3:null,g4:null}, // 学年別の登校日フラグ。null=祝日・土日から自動判定。g4=特別支援学級(有効時のみ使用)
     weeklyDuty:'', memo:'', memoInOutput:false,
     parentVisit:[], // 保護者が来校する行事の名前(学校行事等の中の行事名。家庭用の予定表で太字・大きめにする。2026-10-30)
-    eventOrder:[] // その日の行事の並び(行事名の並び)。右のパネルの▲▼で並べ替えたときだけ入る。空なら基本の順(全体年間→全体月間→教員のみ年間→教員のみ月間)。2026-12-01
+    eventOrder:[], // その日の行事の並び(行事名の並び)。右のパネルの▲▼で並べ替えたときだけ入る。空なら基本の順(全体年間→全体月間→教員のみ年間→教員のみ月間)。2026-12-01
+    eventTimes:{} // 行事の時刻。行事名 -> {start:'15:00', end:''(なしなら空), monthly:月間予定表に出すか, annual:年間予定表に出すか}。右のパネルで選ぶ。2026-12-09
   };
 }
 function migrateDayRecord(rec){
@@ -1338,6 +1345,7 @@ function migrateDayRecord(rec){
   out.schoolDay = Object.assign({g1:null,g2:null,g3:null,g4:null}, rec.schoolDay||{});
   out.parentVisit = Array.isArray(rec.parentVisit) ? rec.parentVisit.filter(x=>typeof x==='string' && x) : []; // 2026-10-30 追加(古いファイルには無い)
   out.eventOrder = Array.isArray(rec.eventOrder) ? rec.eventOrder.filter(x=>typeof x==='string' && x) : []; // 2026-12-01 追加(古いファイルには無い)
+  out.eventTimes = normalizeEventTimes(rec.eventTimes); // 2026-12-09 追加(古いファイルには無い)
   return out;
 }
 
@@ -2152,7 +2160,7 @@ function generateSampleState(){
   setDay(8,28,{ eventsMonthly:'夏季休業日終', eventsTeacherOnly:'2学期準備' });
 
   // ---- 9月 ----
-  setDay(9,1, { eventsAnnual:'2学期始業式', eventsMonthly:'避難訓練(引き渡し訓練)', staffMeeting:true, cleaning:'○', club:'×', lunch:{g1:'○',g2:'○',g3:'○'}, periods:{g1:['学','学','1','2','',''],g2:['学','学','1','2','',''],g3:['学','学','1','2','','']} });
+  setDay(9,1, { eventsAnnual:'2学期始業式', eventsMonthly:'避難訓練(引き渡し訓練)', eventTimes:{'避難訓練(引き渡し訓練)':{start:'13:30', end:'14:30', monthly:true, annual:false}}, staffMeeting:true, cleaning:'○', club:'×', lunch:{g1:'○',g2:'○',g3:'○'}, periods:{g1:['学','学','1','2','',''],g2:['学','学','1','2','',''],g3:['学','学','1','2','','']} });
   setDay(9,10,{ eventsMonthly:'合唱コンクール練習始', cleaning:'○', club:'○', lunch:{g1:'○',g2:'○',g3:'○'}, periods:{g1:FULL,g2:FULL,g3:FULL} });
   setDay(9,20,{ eventsAnnual:'合唱コンクール', eventsMonthly:'会場: 市民ホール', cleaning:'×', club:'×', lunch:{g1:'弁',g2:'弁',g3:'弁'}, periods:{g1:['行','行','行','行','',''],g2:['行','行','行','行','',''],g3:['行','行','行','行','','']} });
   setDay(9,25,{ eventsMonthly:'生徒会役員選挙', meeting:'選挙管理委員会', cleaning:'○', club:'○', lunch:{g1:'○',g2:'○',g3:'○'}, periods:{g1:FULL,g2:FULL,g3:FULL} });
@@ -3047,6 +3055,7 @@ function pruneIfEmpty(dateKey){
     !rec.lunch.g1 && !rec.lunch.g2 && !rec.lunch.g3 && !rec.lunch.g4 && !rec.weeklyDuty && !rec.memo &&
     rec.schoolDay.g1===null && rec.schoolDay.g2===null && rec.schoolDay.g3===null && rec.schoolDay.g4===null &&
     !(rec.parentVisit && rec.parentVisit.length) &&
+    !(rec.eventTimes && Object.keys(rec.eventTimes).length) &&
     Object.values(rec.periods).every(arr=>arr.every(v=>!v));
   if(empty) delete state.days[dateKey];
 }
@@ -3179,7 +3188,7 @@ function renderAgenda(){
       } else if(c.key==='events'){
         // 行事ごとに色を変えて並べる(見るだけのときもクリックでパネルを開けるよう、disabled にはしない)
         const items = eventItemsOf(rec, status);
-        const inner = items.map(it=>`<span class="${eventItemClass(it)}">${escapeHtml(it.text)}</span>`).join('　');
+        const inner = items.map(it=>`<span class="${eventItemClass(it)}">${escapeHtml(it.text)}${it.time?`<span class="ev-time">${escapeHtml(eventTimeLabel(it.time))}</span>`:''}</span>`).join('　');
         const tip = items.map(it=>`${it.text}(${eventItemLabel(it)})`).join('\n');
         html += `<td class="cell fixed3 ${gsCls}" data-row="${d-1}" data-col="${colIdx}">`+
           `<button type="button" class="field-btn ev-cell-btn ${items.length?'has-content':''}" data-key="${key}" data-field="events" title="${escapeHtml(tip)}">${inner || (editUnlocked?'＋入力':'')}</button>`+
@@ -3786,7 +3795,7 @@ function buildMonthlyExportGrid(year, month, cols, audience, includeMemo, isRefe
       cols.forEach(c=>{
         if(c.key==='events'){
           // 右のパネルで並べた順に出す(2026-12-01)
-          const evText = monthlyEventItems(rec, status, audience).map(it=>it.text).join('　');
+          const evText = monthlyEventItems(rec, status, audience).map(it=>eventTextFor(it,'monthly')).join('　'); // 時刻は「月間」にチェックがあれば付ける
           // 家庭用は、保護者来校の行事だけ太字・大きめにする(月間の行事欄は 9pt)
           const evRuns = audience==='family' ? parentVisitRuns(rec, evText, 9) : null;
           row[ci] = evRuns ? {runs:evRuns, style:lSsmall} : {v:evText, style:lSsmall};
@@ -3831,7 +3840,7 @@ function buildMonthlyExportGrid(year, month, cols, audience, includeMemo, isRefe
         const nstatus = getDayStatus(ny,nm,d);
         const ndow = new Date(ny,nm-1,d).getDay();
         const nrec = migrateDayRecord(state.days[dkey(ny,nm,d)]);
-        const nparts = monthlyEventItems(nrec, nstatus, 'family').map(it=>it.text); // 翌月分は全体の行事だけ(並べた順)
+        const nparts = monthlyEventItems(nrec, nstatus, 'family').map(it=>eventTextFor(it,'monthly')); // 翌月分は全体の行事だけ(並べた順)
         let nshaded = isShadedDay(nstatus, ndow);
         if(nshaded && !nstatus.isHoliday && ndow===6 && allSchoolDay(ny, nm, d)) nshaded = false;
         const nnonschool = !nshaded && isNonSchoolDay(nstatus, ndow, ny, nm, d);
@@ -4185,8 +4194,8 @@ function renderMonthlyPreview(opts){
         const fam = opts.audience==='family';
         const esc = t => fam ? parentVisitHtml(rec, t) : escapeHtml(t);
         const combined = monthlyEventItems(rec, status, opts.audience).map(it=>
-          it.teacher ? `<span class="pv-teacheronly">${escapeHtml(it.text)}</span>`
-          : it.annual ? `<span class="pv-annual">${esc(it.text)}</span>` : esc(it.text)).join('\u3000');
+          it.teacher ? `<span class="pv-teacheronly">${escapeHtml(eventTextFor(it,'monthly'))}</span>`
+          : it.annual ? `<span class="pv-annual">${esc(eventTextFor(it,'monthly'))}</span>` : esc(eventTextFor(it,'monthly'))).join('\u3000');
         html += `<td class="pv-events">${combined}</td>`;
       } else if(c.key==='meeting'){
         const parts = [];
@@ -4251,7 +4260,7 @@ function renderMonthlyPreview(opts){
       const status = getDayStatus(ny,nm,d);
       const dow = new Date(ny,nm-1,d).getDay();
       const rec = migrateDayRecord(state.days[dkey(ny,nm,d)]);
-      const parts = monthlyEventItems(rec, status, 'family').map(it=>it.text); // 全体の行事だけ(並べた順)
+      const parts = monthlyEventItems(rec, status, 'family').map(it=>eventTextFor(it,'monthly')); // 全体の行事だけ(並べた順)
       let shadedN = isShadedDay(status, dow);
       if(shadedN && !status.isHoliday && dow===6 && allSchoolDay(ny, nm, d)) shadedN = false;
       const rowCls = shadedN ? 'pv-holiday' : (isNonSchoolDay(status, dow, ny, nm, d) ? 'pv-nonschool' : '');
@@ -5254,7 +5263,8 @@ function buildAnnualEventParts(rec, opts, status, audience){
   // 行事名の頭の①〜⑥(何時間目の行事か)は月間予定表のためのものなので、年間予定表では出さない(2026-10-27)。
   // 時数・集計タブの一覧など、時限も見たいところでは opts.keepPeriods を付けて呼ぶ。
   // 行事名に付けた時刻(例:「漢字検定(15:00～)」の「(15:00～)」)も、月間予定表のためのものなので年間予定表では出さない(2026-12-09)。
-  if(!opts.keepPeriods) parts.forEach(p=>{ if(p.cls!=='meeting') p.text = stripTimeNotes(stripPeriodPrefixes(p.text)); });
+  // 右のパネルで選んだ時刻は、「年間」にチェックがあるときだけ付ける(元の行事名で探すので、消す前の名前で調べる)
+  if(!opts.keepPeriods) parts.forEach(p=>{ if(p.cls!=='meeting') p.text = p.text.split('　').map(t=> stripTimeNotes(stripPeriodPrefixes(t)) + annualTimeSuffix(rec, t)).join('　'); });
   return parts.filter(p=>p.text);
 }
 // 保護者が来校する行事(予定入力の右側の入力欄の「保護者来校」のチェック。rec.parentVisit に行事名で持つ)。
@@ -5264,7 +5274,8 @@ function isParentVisitItem(rec, item){
   const t = String(item||'').trim();
   if(!t || !rec.parentVisit) return false;
   // 年間予定表では頭の①②を消して出すので、消したあとの名前とも比べる
-  return rec.parentVisit.some(p=>p===t || stripPeriodPrefixes(p)===t || stripTimeNotes(stripPeriodPrefixes(p))===t);
+  const ts = [t, stripTimeNotes(t)]; // 時刻を付けて出しているときも見つかるように
+  return rec.parentVisit.some(p=> ts.includes(p) || ts.includes(stripPeriodPrefixes(p)) || ts.includes(stripTimeNotes(stripPeriodPrefixes(p))));
 }
 // 「漢字検定(15:00～)　始業式」→「漢字検定　始業式」。行事(全角スペース区切り)ごとに、時刻の入ったかっこ書き
 // (「(15:00～)」「(13:30～15:00)」「(15時～)」など。かっこは半角・全角どちらでもよい)と、かっこのない時刻
@@ -5976,6 +5987,7 @@ document.getElementById('btnHolidayOvrSave').addEventListener('click', ()=>{
 document.getElementById('helpBody').innerHTML = `
   <h4>更新履歴</h4>
   <ul class="changelog">
+    <li><strong>2026-12-09</strong>: 行事の時刻を、右側のパネルの「時刻:」で選べるようにしました(始まりと終わり)。「時刻を出す」の「月間」「年間」で、時刻を出す予定表を選べます</li>
     <li><strong>2026-12-09</strong>: 行事の名前に付けた時刻(例:「漢字検定(15:00～)」の「(15:00～)」)は、年間予定表(画面・Excel)では出さないようにしました。月間予定表にはそのまま出ます</li>
     <li><strong>2026-12-09</strong>: パソコンを再起動したあと「編集する」を押したとき、前に選んだデータのフォルダが使えないと、その理由を出すようにしました(設定タブの「データのフォルダ」の横にも出ます)。共有サーバーにすぐつながらないときは、少し待ってもう一度試します</li>
     <li><strong>2026-12-03</strong>: 教員用の月間予定表で、表の下のメモの一覧を表と同じ枠の中に入れ、上下のスクロールが2重にならないようにしました。</li>
@@ -6139,6 +6151,7 @@ document.getElementById('helpBody').innerHTML = `
     <li>「掃除」もチェックボックスです。何もしなければ平日は「あり」、土曜・日曜・祝日は「なし」に自動でなります。手動でチェックを変更した場合はその状態が優先されます。月間予定表(教員用・家庭用)には「掃除」欄があり、いずれかの学年が登校日で、かつ「なし」の日だけ×が表示されます(それ以外は空欄。全学年とも登校日でない日は、掃除の有無にかかわらず空欄になります)。</li>
     <li>「放課後」欄も、空欄のまま=「活動あり」として扱われます。活動がない日や、時刻の決まりがある日だけ入力してください。候補は「×」「部活×」「校庭×」と、下の段で時刻を選んで押す「○以降」(例: 15:00以降)・「再○以降」(例: 再15:00以降)です。自由な文章の入力もできます。</li>
     <li>保護者が来校する行事(授業参観・保護者会など)は、右側のパネルで、その行事の「保護者来校」にチェックします。家庭用の年間予定表・月間予定表(画面・Excel)で、その行事だけが太字・1.2倍の大きさになります。予定入力の表では太字で表示されます。教員のみの行事には付けられません。</li>
+    <li>行事の時刻は、右側のパネルの「時刻:」で、始まりの時・分を選びます(終わりは、なくてもかまいません)。予定表には「漢字検定(15:00～)」の形で出ます。「時刻を出す」の「月間」「年間」で、時刻を出す予定表を決めます(初めは月間だけ)。「時刻を消す」で消せます。</li>
     <li>何時間目の行事かを月間予定表に出したいときは、右側のパネルで、その行事の「時限(月間だけに表示)」の①〜⑥を押します。行事名の頭に「①②始業式」のように付き、月間予定表にはそのまま、年間予定表(画面・Excel)では頭の①〜⑥を除いて「始業式」と出ます(もう一度押すと外れます。行事名に直接「①②」と打ち込んでも同じです。行事名の途中の丸数字は消えません)。</li>
     <li>「📝 あとで入れること」ボタンで、今は入れられないけれど、あとで予定に入れなければならないことのメモを開けます(もう一度押すと閉じます)。内容と時期(○月ごろ・時期未定)を書いて「メモを追加」を押します。表示している月の分は「この月」と出て、ボタンの数字が赤くなります。予定に入れ終わったら「済」にチェックします(「済んだものも表示する」で見られます)。メモはデータのファイルに保存されるので、ほかの先生にも見えます。新しい年度のファイルを作るときは、済んでいないメモだけ引き継ぎます。</li>
     <li>右側のパネルでは、「＋ この日に行事を追加する」で行事を増やし、✕で消せます。▲▼で順番を変えられます(月間予定表・Excel でも、その順に並びます)。何もしなければ「全体・年間 → 全体・月間 → 教員のみ・年間 → 教員のみ・月間」の順で、「基本の順に並べる」でこの順に戻せます。「候補から選ぶ」の横の「隠す」で候補の一覧をたためます(「表示する」でまた出ます。パソコンごとに覚えます)。横にスクロールしても、左の「日・曜・学校行事等」は残ります(スクロールしている間は、学校行事等の欄が狭くなります)。入力やチェックを変えると、すぐに保存の対象になります(すぐなら Ctrl+Z で元に戻せます)。「候補から選ぶ」で、日程が決まっていない行事などをあらかじめ候補にしておき、日程が決まったら「選択」でその日に入れられます(「月間」の行事として入るので、必要ならチェックを変えてください)。行事の「候補に追加」で候補に登録できます。候補は削除するまで残り、複数の日で繰り返し使えます(一度選んだ候補は既定では一覧から隠れますが、「使用済みを隠す」のチェックを外せば薄い表示で確認でき、使用回数も分かります)。</li>
@@ -6305,7 +6318,34 @@ function eventItemsOf(rec, status){
   // 保護者来校のチェック(2026-10-30。教員のみの行事は家庭用に出ないので付けない)
   const pv = rec.parentVisit || [];
   items.forEach(it=>{ it.parent = !it.teacher && pv.includes(it.text); });
+  // 時刻(2026-12-09)。行事名で持つ
+  const et = rec.eventTimes || {};
+  items.forEach(it=>{ it.time = et[it.text] ? {...et[it.text]} : null; });
   return sortEventItems(items, rec.eventOrder);
+}
+//////// 行事の時刻(2026-12-09) ////////
+// ユーザー: 「時間を選択して、どこまで表示するか選べるようにしてほしい」。
+// 右のパネルで、行事ごとに始まり(と、あれば終わり)の時刻を選び、「月間」「年間」のチェックで、時刻を出す予定表を決める。
+// 予定表には「漢字検定(15:00～)」「英検(13:30～15:00)」の形で出す。行事名の文字には入れない(名前で並び・保護者来校を覚えているため)。
+const EVENT_TIME_HOURS = [6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21]; // 選べる時(じ)
+const EVENT_TIME_MINS = ['00','05','10','15','20','25','30','35','40','45','50','55']; // 選べる分(5分ごと)
+function normalizeEventTimes(v){
+  const out = {};
+  if(!v || typeof v !== 'object') return out;
+  Object.keys(v).forEach(k=>{
+    const t = v[k];
+    if(!k || !t || typeof t !== 'object' || !/^\d{1,2}:\d{2}$/.test(t.start||'')) return;
+    out[k] = { start:t.start, end: /^\d{1,2}:\d{2}$/.test(t.end||'') ? t.end : '', monthly: t.monthly!==false, annual: !!t.annual };
+  });
+  return out;
+}
+function eventTimeLabel(t){ return t && t.start ? `(${t.start}～${t.end||''})` : ''; }
+// 予定表に出す行事の文字(where='monthly' か 'annual'。その予定表に時刻を出すチェックがあれば、時刻を付ける)
+function eventTextFor(it, where){ return it.text + (it.time && it.time[where] ? eventTimeLabel(it.time) : ''); }
+// 年間予定表用: 行事名(元の名前)から、時刻を出すなら「(15:00～)」を返す
+function annualTimeSuffix(rec, name){
+  const t = rec.eventTimes && rec.eventTimes[name];
+  return t && t.annual ? eventTimeLabel(t) : '';
 }
 // 行事の基本の順: 全体・年間 → 全体・月間 → 教員のみ・年間 → 教員のみ・月間(同じ種類の中は入れた順)
 function eventItemRank(it){ return (it.teacher ? 2 : 0) + (it.annual ? 0 : 1); }
@@ -6343,9 +6383,13 @@ function writeEventItems(dateKey, items){
   const baseTexts = defaultSortEventItems(named).map(it=>it.text);
   const order = texts.join('\n')===baseTexts.join('\n') ? [] : texts;
   // 保護者来校の行事名と並びを先に入れてから4つの欄を書く(欄を書くたびに、空の日は消える(pruneIfEmpty)ため)
+  // 時刻(行事名で持つ)
+  const times = {};
+  named.forEach(it=>{ if(it.time && it.time.start) times[it.text] = { start:it.time.start, end:it.time.end||'', monthly:it.time.monthly!==false, annual:!!it.time.annual }; });
   if(!state.days[dateKey]) state.days[dateKey] = emptyDayRecord();
   state.days[dateKey].parentVisit = pv;
   state.days[dateKey].eventOrder = order;
+  state.days[dateKey].eventTimes = times;
   Object.keys(f).forEach(k=>setFieldValue(dateKey, k, f[k].join('　')));
 }
 // 予定入力の表のマスで、行事の種類を見分けるためのクラス(CSS の .ev-m=全体・.ev-t=教員のみ の文字色と、.ev-y=年間にも載る の黄色の囲み)
@@ -6419,6 +6463,12 @@ function syncEventPanelAfterRender(){
   renderEventPanel();
 }
 // パネルの内容を、その日のデータに書き込む(入力やチェックを変えるたびに呼ぶ)
+// 時刻を選ぶ「時」と「分」の2つの選択(part='start' か 'end'。value は '15:00' か 空)
+function eventTimeSelectHtml(idx, part, value, dis){
+  const [h0, m0] = value ? value.split(':') : ['', ''];
+  return `<select class="ev-time-h" data-idx="${idx}" data-part="${part}" ${dis} aria-label="${part==='start'?'始まり':'終わり'}の時"><option value="">--</option>${EVENT_TIME_HOURS.map(h=>`<option value="${h}" ${String(h)===h0?'selected':''}>${h}</option>`).join('')}</select>:`
+    + `<select class="ev-time-m" data-idx="${idx}" data-part="${part}" ${dis} aria-label="${part==='start'?'始まり':'終わり'}の分"><option value="">--</option>${EVENT_TIME_MINS.map(m=>`<option ${m===m0?'selected':''}>${m}</option>`).join('')}</select>`;
+}
 function saveEventPanel(){
   if(!editUnlocked || !evPanelKey) return;
   captureUndoPoint();
@@ -6483,6 +6533,14 @@ function renderEventPanel(){
         <span>時限(月間だけに表示):</span>
         ${[...PERIOD_MARKS].map((mk,pi)=>`<button type="button" class="ev-period-btn ${periodPrefixOf(it.text).includes(mk)?'on':''}" data-idx="${i}" data-p="${pi}" ${dis}>${mk}</button>`).join('')}
       </div>
+      <div class="ev-timerow" title="始まりの時刻を選ぶと、予定表に「漢字検定(15:00～)」のように出ます。終わりは、なくてもかまいません">
+        <span>時刻:</span>
+        ${eventTimeSelectHtml(i, 'start', it.time && it.time.start, dis)}<span>～</span>${eventTimeSelectHtml(i, 'end', it.time && it.time.end, dis || (it.time ? '' : 'disabled'))}
+        ${it.time ? `<span class="ev-timeshow">時刻を出す:
+          <label><input type="checkbox" class="ev-timeflag" data-idx="${i}" data-flag="monthly" ${it.time.monthly!==false?'checked':''} ${dis}>月間</label>
+          <label><input type="checkbox" class="ev-timeflag" data-idx="${i}" data-flag="annual" ${it.time.annual?'checked':''} ${dis}>年間</label></span>
+          <button type="button" class="ghost tiny ev-timeclear" data-idx="${i}" title="時刻を消す" ${dis}>時刻を消す</button>` : ''}
+      </div>
     </div>`;
   });
   // 2026-12-03 ユーザー「行事を足すがわかりづらい」: 小さな薄いボタンだったので、枠の付いた大きなボタンにした
@@ -6490,7 +6548,7 @@ function renderEventPanel(){
   if(evPanelItems.length>1) html += ` <button type="button" class="ghost tiny" id="evSortDefault" title="全体・年間 → 全体・月間 → 教員のみ・年間 → 教員のみ・月間 の順に並べ直します" ${dis}>基本の順に並べる</button>`;
   html += ` <span id="evPanelMsg" class="ev-msg"></span>`;
   html += `<div class="ev-legend"><span class="ev-m ev-y">全体・年間</span><span class="ev-m">全体・月間のみ</span><span class="ev-t ev-y">教員のみ・年間</span><span class="ev-t">教員のみ・月間のみ</span></div>`
-    + `<p class="ev-note" style="margin-top:4px;">文字の色: 黒=全体、緑=教員のみ。黄色の囲み=年間予定表にも載る行事。太字=保護者来校(家庭用の予定表で太字・大きめになる)。時刻は「漢字検定(15:00～)」のように名前に付けて書けます(年間予定表では時刻を出しません)。</p>`;
+    + `<p class="ev-note" style="margin-top:4px;">文字の色: 黒=全体、緑=教員のみ。黄色の囲み=年間予定表にも載る行事。太字=保護者来校(家庭用の予定表で太字・大きめになる)。時刻は「時刻:」で選びます(予定表には「漢字検定(15:00～)」の形で出ます。「時刻を出す」の「月間」「年間」で、出す予定表を決めます)。</p>`;
   html += `<h4 class="ev-sub" style="display:flex;align-items:center;gap:8px;">候補から選ぶ<button type="button" class="ghost tiny" id="evCandToggle" style="font-weight:normal;">${evCandCollapsed?'表示する':'隠す'}</button></h4>`;
   if(!evCandCollapsed) html += `
     <p class="ev-note" style="margin-top:0;">日程が決まっていない行事などを候補にしておき、日程が決まったらここから選べます。選ぶと「月間」の行事として入るので、必要ならチェックを変えてください。</p>
@@ -6537,6 +6595,31 @@ function renderEventPanel(){
       it.text = togglePeriodPrefix(it.text, PERIOD_MARKS[Number(btn.dataset.p)]);
       saveEventPanel(); renderEventPanel();
     });
+  });
+  // 時刻(2026-12-09)
+  body.querySelectorAll('.ev-time-h, .ev-time-m').forEach(sel=>{
+    sel.addEventListener('change', ()=>{
+      const i = Number(sel.dataset.idx), part = sel.dataset.part;
+      const it = evPanelItems[i];
+      const h = body.querySelector(`.ev-time-h[data-idx="${i}"][data-part="${part}"]`).value;
+      const mSel = body.querySelector(`.ev-time-m[data-idx="${i}"][data-part="${part}"]`);
+      if(sel.classList.contains('ev-time-h') && h && !mSel.value) mSel.value = '00'; // 時を選んだら、分は「00」から
+      const v = h ? `${h}:${mSel.value||'00'}` : '';
+      if(part==='start'){
+        if(!v){ it.time = null; }
+        else it.time = Object.assign({ end:'', monthly:true, annual:false }, it.time||{}, { start:v }); // 初めは月間だけに出す
+      } else if(it.time){ it.time.end = v; }
+      saveEventPanel(); renderEventPanel();
+    });
+  });
+  body.querySelectorAll('.ev-timeflag').forEach(cb=>{
+    cb.addEventListener('change', ()=>{
+      const it = evPanelItems[Number(cb.dataset.idx)];
+      if(it.time){ it.time[cb.dataset.flag] = cb.checked; saveEventPanel(); renderEventPanel(); }
+    });
+  });
+  body.querySelectorAll('.ev-timeclear').forEach(btn=>{
+    btn.addEventListener('click', ()=>{ evPanelItems[Number(btn.dataset.idx)].time = null; saveEventPanel(); renderEventPanel(); });
   });
   body.querySelectorAll('.ev-item-del').forEach(btn=>{
     btn.addEventListener('click', ()=>{
