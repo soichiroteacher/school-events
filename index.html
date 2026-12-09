@@ -101,6 +101,14 @@
   }
 
   .month-head{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap;}
+  /* 時数・集計・給食: 月を選ぶ欄と表の切り替えボタンを、上の帯のすぐ下に固定する(2026-12-09)。--topbar-h は JS で入れる */
+  .section-head{position:sticky;top:var(--topbar-h,96px);z-index:20;background:var(--panel);margin:-12px -12px 0;padding:10px 12px 6px;}
+  .section-bar{position:sticky;top:calc(var(--topbar-h,96px) + var(--sechead-h,44px));z-index:19;background:var(--panel);display:flex;flex-wrap:wrap;gap:6px;margin:0 -12px 10px;padding:4px 12px 10px;border-bottom:1px solid var(--line);}
+  .section-bar button{font-size:14px;padding:6px 12px;border-radius:16px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;font-family:inherit;}
+  .section-bar button.active{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700;}
+  /* 長い表の見出し(1行目)も、上の帯の下に固定する */
+  #statsWrap table.stats-table thead th, #mealsWrap table.stats-table thead th{position:sticky;top:calc(var(--topbar-h,96px) + var(--sechead-h,44px) + var(--secbar-h,50px));z-index:5;}
+  @media print{ .section-head,.section-bar,#statsWrap table.stats-table thead th,#mealsWrap table.stats-table thead th{position:static;} .section-bar{display:none;} }
   .aud-switch{display:inline-flex;border:1px solid var(--accent);border-radius:6px;overflow:hidden;}
   .aud-switch button{border:none;border-radius:0;background:#fff;color:var(--accent);padding:5px 16px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;margin:0;}
   .aud-switch button + button{border-left:1px solid var(--accent);}
@@ -568,24 +576,26 @@
 
 <main class="narrow" id="mainMeals" style="display:none;">
   <div class="panel" style="padding:12px;">
-    <div class="month-head">
+    <div class="month-head section-head">
       <span style="font-size:13px;color:var(--ink-soft);">年度: <strong id="mealsFyDisplay">-</strong>(設定タブで変更)</span>
       <div class="spacer"></div>
       <span style="font-size:12px;color:var(--ink-soft);">給食欄の入力内容から自動集計します</span>
     </div>
+    <div class="section-bar" id="mealsSectionBar" role="tablist" aria-label="見る表"></div>
     <div id="mealsWrap"></div>
   </div>
 </main>
 
 <main class="narrow" id="mainStats" style="display:none;">
   <div class="panel" style="padding:12px;">
-    <div class="month-head">
+    <div class="month-head section-head">
       <span style="font-size:13px;color:var(--ink-soft);">年度: <strong id="statsFyDisplay">-</strong>(設定タブで変更)</span>
       <label style="font-size:13px;color:var(--ink-soft);margin-left:8px;">集計する月</label>
       <select id="statsMonthSelect"></select>
       <div class="spacer"></div>
       <span style="font-size:12px;color:var(--ink-soft);">授業(①〜⑥時限)の入力内容から自動集計します</span>
     </div>
+    <div class="section-bar" id="statsSectionBar" role="tablist" aria-label="見る表"></div>
     <div id="statsWrap"></div>
   </div>
 </main>
@@ -1043,7 +1053,7 @@
 // 同じ日に複数回更新した場合に見分けがつくよう、時刻まで含める。
 // 画面右上のバッジに表示するほか、保存時にデータファイルのmetaにも書き込まれるため、
 // 「このファイルはいつの時点のアプリで保存されたか」も後から確認できる。
-const APP_VERSION = '2026-12-09 17:00';
+const APP_VERSION = '2026-12-09 18:30';
 
 const DOW = ['日','月','火','水','木','金','土'];
 
@@ -2845,6 +2855,17 @@ if(window.ResizeObserver){
   const ro = new ResizeObserver(()=> fitGridHeight());
   ['fileBanner','noFileBanner','laterNotesPanel'].forEach(id=>{ const el = document.getElementById(id); if(el) ro.observe(el); });
   const tb = document.querySelector('.topbar'); if(tb) ro.observe(tb);
+  // 時数・集計・給食で上に固定する帯のための高さ(2026-12-09)
+  const setStickyVars = ()=>{
+    if(tb) document.documentElement.style.setProperty('--topbar-h', tb.offsetHeight + 'px');
+    const sh = [...document.querySelectorAll('.section-head')].find(el=>el.offsetHeight);
+    if(sh) document.documentElement.style.setProperty('--sechead-h', sh.offsetHeight + 'px');
+    const sb = [...document.querySelectorAll('.section-bar')].find(el=>el.offsetHeight);
+    if(sb) document.documentElement.style.setProperty('--secbar-h', sb.offsetHeight + 'px');
+  };
+  const ro2 = new ResizeObserver(setStickyVars);
+  if(tb) ro2.observe(tb);
+  document.querySelectorAll('.section-head, .section-bar').forEach(el=>ro2.observe(el));
   const mh = document.querySelector('#tab-schedule .month-head'); if(mh) ro.observe(mh);
 }
 
@@ -4977,6 +4998,36 @@ document.getElementById('actNextMonth').addEventListener('click', ()=>actShiftMo
 document.getElementById('actUndoBtn').addEventListener('click', actUndo);
 document.getElementById('actRedoBtn').addEventListener('click', actRedo);
 
+//////// 時数・集計タブと給食タブの表を、上のボタンで1つずつ出す(2026-12-09) ////////
+// ユーザー: 「時数集計タブや給食タブの内容が長くなりすぎているので、もう少し見やすくできませんか。
+// 月を変えるときに一番上までいかないと変えられないのも不便です」。表(.panel)ごとにボタンを作り、押した表だけを出す。
+// 月を選ぶ欄とボタンの帯は、画面の上に固定する(.section-head。CSS の position:sticky)。見ていた表はブラウザに覚える。
+// ボタンの文字は、表の見出し(h2)の頭の言葉で決める。見出しを変えたら、ここも合わせる(合わないときは見出しそのものが出る)。
+const STATS_SECTION_LABELS = [
+  ['授業日数', '授業日数・週数'], ['学校行事', '学校行事'], ['欠時数', '欠時数・増加時数'], ['必要時数', '必要時数との比較'],
+  ['授業時数の内訳', '授業時数の内訳'], ['道徳・学活・総合', '道徳・学活・総合の一覧'], ['曜日・時限', '曜日・時限別']
+];
+const MEALS_SECTION_LABELS = [ ['給食実施日数', '給食実施日数'], ['年間給食喫食数', '年間喫食数'], ['給食のない日', '給食のない日'] ];
+function applySectionSwitch(wrap, barId, storeKey, labels){
+  const bar = document.getElementById(barId);
+  const panels = [...wrap.children].filter(el=>el.classList.contains('panel'));
+  if(!bar || !panels.length) return;
+  const keyOf = p=>{ const t = (p.querySelector('h2')||{}).textContent||''; const hit = labels.find(([k])=>t.startsWith(k)); return hit ? hit[0] : t; };
+  const labelOf = p=>{ const t = (p.querySelector('h2')||{}).textContent||''; const hit = labels.find(([k])=>t.startsWith(k)); return hit ? hit[1] : t; };
+  let cur = ''; try{ cur = localStorage.getItem(storeKey)||''; }catch(e){}
+  if(!panels.some(p=>keyOf(p)===cur)) cur = keyOf(panels[0]);
+  bar.innerHTML = panels.map(p=>`<button type="button" data-sec="${escapeHtml(keyOf(p))}" class="${keyOf(p)===cur?'active':''}">${escapeHtml(labelOf(p))}</button>`).join('');
+  const show = key=>{
+    panels.forEach(p=>{ p.style.display = keyOf(p)===key ? '' : 'none'; });
+    bar.querySelectorAll('button').forEach(b=> b.classList.toggle('active', b.dataset.sec===key));
+  };
+  show(cur);
+  bar.querySelectorAll('button').forEach(b=> b.addEventListener('click', ()=>{
+    try{ localStorage.setItem(storeKey, b.dataset.sec); }catch(e){}
+    show(b.dataset.sec);
+    window.scrollTo(0, 0); // 表を変えたら、表の頭から見えるように
+  }));
+}
 function renderMealsTab(){
   const wrap = document.getElementById('mealsWrap');
   if(!wrap) return;
@@ -5041,6 +5092,7 @@ function renderMealsTab(){
   html += '</div>';
 
   wrap.innerHTML = html;
+  applySectionSwitch(wrap, 'mealsSectionBar', 'eventapp_mealsSection', MEALS_SECTION_LABELS); // 表を1つずつ出す(2026-12-09)
   wrap.querySelectorAll('.meal-override-cb').forEach(cb=>{
     cb.disabled = !editUnlocked;
     cb.addEventListener('change', (e)=>{
@@ -5285,6 +5337,7 @@ function renderStats(){
   html += '</div>';
 
   wrap.innerHTML = html;
+  applySectionSwitch(wrap, 'statsSectionBar', 'eventapp_statsSection', STATS_SECTION_LABELS); // 表を1つずつ出す(2026-12-09)
   wrap.querySelectorAll('.event-hour-label').forEach(inp=>{
     inp.disabled = !editUnlocked;
     inp.addEventListener('change', (e)=>{
@@ -6072,6 +6125,7 @@ document.getElementById('btnHolidayOvrSave').addEventListener('click', ()=>{
 document.getElementById('helpBody').innerHTML = `
   <h4>更新履歴</h4>
   <ul class="changelog">
+    <li><strong>2026-12-09</strong>: 時数・集計タブと給食タブの表を、上のボタンで1つずつ切り替えて見るようにしました。月を選ぶ欄・ボタン・表の見出しは、下の方を見ていても画面の上に残ります</li>
     <li><strong>2026-12-09</strong>: 時数・集計タブ: 学校行事の時数を学年ごとに出すようにしました。「授業日課の内訳」を「授業時数の内訳」にし、合計の列を足しました(「行」「欠」は合計に入れず、右に分けて出します)。「必要時数との比較」を足しました</li>
     <li><strong>2026-12-09</strong>: 月間予定表の Excel で、何も入っていないマスを本当の空欄にしました(COUNTA で数えられないように)。選んだ月を1つのシートに縦に並べて出す出し方を足しました</li>
     <li><strong>2026-12-09</strong>: 予定入力で「●」を入れたとき、表を描き直すまで大きく見えていたのを直しました</li>
@@ -6279,7 +6333,7 @@ document.getElementById('helpBody').innerHTML = `
     <li>授業時数の内訳(①〜⑥時限に入力した「道」「総」「学」「1」〜「6」などの記号ごとのコマ数と、その合計)。「行」と「欠」は合計に入れず、右に分けて出します。</li>
   </ul>
   <p>基本の時間割は、設定タブで月〜金の①〜⑥に、ふだん入る記号(1〜6・道・総 など)を書いておきます。空欄にしたコマが「ふだん授業がないコマ」です。「登校日へまとめて入力」を開いたときの初めの形にも使います。授業増のマスの色は、設定タブの「表示の色」で変えられます。</p>
-  <p>選択した月の数値と、年度全体の累計を並べて表示します。</p>
+  <p>選択した月の数値と、年度全体の累計を並べて表示します。表は、上に並んだボタン(「授業日数・週数」「必要時数との比較」など)で1つずつ切り替えて見ます。月を選ぶ欄とボタンは、下の方を見ていても画面の上に残ります。給食タブも同じです。</p>
 
   <h4>ファイルの保存</h4>
   <ol>

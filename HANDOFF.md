@@ -398,3 +398,9 @@ Excel出力の関数(`exportTeacherMonthlyXlsx`等)は内部で`downloadBytes(by
 - Excel の空欄: `buildSheetXml` で、空の文字のマスは `<c r="" s=""/>` にする(書式だけ残す)。以前は空の文字を書いていて、COUNTA で数えられていた。ほかの Excel(年間予定表)にも同じく効く。
 - 縦に並べる: 月を選ぶ画面に「月ごとにシートを分ける/1つのシートに縦に並べる」(localStorage `eventapp_monthXlsxLayout` で覚える)。`exportStackedMonthsXlsx` は `buildMonthlyExportGrid` を月ごとに作ってつなぐ。結合(`merges`)・改ページの行番号をずらし、行の高さ(タイトル22・見出し20・本文15)は `row.ht` に付ける(`buildSheetXml` は先頭からの行番号で高さを決めるため)。改ページは月の間、`fitToHeight` は月の数(メモありは0)。実物の Excel で1か月1ページになることを確かめた。
 - ●の大きさ: 表を描くときは `period-special`(8px)を付けていたが、`updatePeriodCellClass` では付け直していなかった。打っている途中(input)からも呼ぶ。
+
+## 時数・集計タブと給食タブを1つずつ見せる(2026-12-09)
+
+- ユーザー: 「時数集計タブや給食タブの内容が長くなりすぎているので、もう少し見やすくできませんか。月を変えるときに一番上までいかないと変えられないのも不便です」。切り替えボタンで1つずつ、とユーザーと決めた。
+- `applySectionSwitch(wrap, barId, storeKey, labels)`: `#statsWrap`・`#mealsWrap` の直下の `.panel` ごとにボタンを作り、押した表だけ出す。ボタンの文字は `STATS_SECTION_LABELS`・`MEALS_SECTION_LABELS`(見出し h2 の頭の言葉 → ボタンの文字)。**表を足す・見出しを変えるときはここも直す**(合わなければ見出しがそのままボタンになる)。見ていた表は localStorage に覚える。`renderStats`・`renderMealsTab` の `wrap.innerHTML = html` の直後に呼ぶ。
+- 上に固定: `.section-head`(月を選ぶ欄)・`.section-bar`(ボタン)・表の見出し(`thead th`)を `position:sticky`。高さは ResizeObserver で `--topbar-h`・`--sechead-h`・`--secbar-h` に入れる。印刷では固定を外し、ボタンは出さない。

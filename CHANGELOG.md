@@ -2,6 +2,7 @@
 
 先生向けの細かな更新履歴は、アプリ内の「使い方 / マニュアル」→「更新履歴」にもあります。変更の経緯は TODO.md に詳しく残しています。
 
+- 2026-12-09 時数・集計タブと給食タブ: 表(.panel)を上のボタンで1つずつ出す(`applySectionSwitch`、localStorage `eventapp_statsSection`・`eventapp_mealsSection`)。月を選ぶ欄(`.section-head`)・ボタン(`.section-bar`)・表の見出しを上に固定(`--topbar-h`・`--sechead-h`・`--secbar-h`)
 - 2026-12-09 予定入力の「●」の大きさ: `updatePeriodCellClass` で `period-special` も付け直す(入れた直後は大きく、描き直すと小さくなっていた)。打っている途中(input)からそろえる
 - 2026-12-09 月間予定表 Excel: 空の文字のマスは `<c r s/>`(本当の空欄。COUNTA 対策、`buildSheetXml`)。「1つのシートに縦に並べる」(`exportStackedMonthsXlsx`。月の間を1行あけ、月ごとに改ページ、メモなしなら1か月1ページ)
 - 2026-12-09 時数・集計: 学校行事の時数を学年ごとに。「授業時数の内訳」に合計(`lessonHoursTotal`。「行」「欠」=`LESSON_EXCLUDE_CODES` は除いて右に分ける)。「必要時数との比較」(道・総・学はそのまま、教科=合計−道総学 と 国語〜外国語の合計)
