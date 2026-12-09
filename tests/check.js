@@ -108,7 +108,7 @@
     withState(s=>{
       s.subjects = defaultSubjects();
       s.subjects.push({name:'キャリア', kind:'その他', aliases:['キャ']});
-      s.periodCodes = defaultPeriodCodes(); s.periodCodes.push({code:'キ', label:'', kind:'subject', subject:'キャリア', style:''});
+      s.periodCodes = defaultPeriodCodes(); s.periodCodes.push({code:'キ', label:'', kind:'lesson', subject:'キャリア', style:''});
       s.requiredHours = defaultRequiredHours();
       s.requiredHours.g1['キャリア'] = 10;
       setDay(s, '2026-04-13', r=>{ r.periods.g1 = ['キ','1','道','','','']; });
@@ -147,7 +147,7 @@
       s.subjects = [{name:'国語', kind:'教科', code:'', aliases:[]}, {name:'道徳', kind:'その他', code:'道', aliases:[]}, {name:'キャリア', kind:'その他', code:'キ', aliases:[]}];
     }, ()=>{
       check(G, '古いデータ: 表の記号(弁を外し、行・キを足す)', state.periodCodes.map(p=>p.code), ['1','2','3','4','5','6','道','総','学','欠','●','○','音','◎','行','キ']);
-      check(G, '古いデータ: 数え方', ['●','○','◎','行','欠','キ'].map(c=>periodKind(c)), ['lesson','lesson','lesson','event','absent','subject']);
+      check(G, '古いデータ: 数え方', ['●','○','◎','行','欠','キ'].map(c=>periodKind(c)), ['lesson','lesson','lesson','event','absent','lesson']);
       check(G, '古いデータ: マスの候補も表と同じ', state.presets.period.join(','), state.periodCodes.map(p=>p.code).join(','));
     });
     // ○は●と同じく、実績で「教科が未入力」。「行」をふだん授業がないコマに入れると増加時数に数え、内訳にも出す
@@ -159,6 +159,11 @@
       check(G, '実績: ○も●も教科が未入力のコマ', tallyActuals('1-1', 1, APR).unassigned, 3);
       check(G, '授業時数の合計(●○1道=4。行・欠は入れない)', lessonHoursTotal(st.periodTally[1]), 4);
       check(G, '増加時数(⑤の「行」は数え、⑥の「欠」は数えない)と、うち行事', [st.extraCount[1], st.extraEventCount[1]], [1, 1]);
+    });
+    // 前の版の数え方「教科として数える」('subject')は、「授業として数える」+ 教科 になる
+    withState(s=>{ s.periodCodes = [{code:'道', kind:'subject', subject:'道徳'}, {code:'1', kind:'lesson'}]; }, ()=>{
+      check(G, '前の版の「教科として数える」', state.periodCodes.map(p=>[p.code, p.kind, p.subject]), [['道','lesson','道徳'], ['1','lesson','']]);
+      check(G, '教科が決まっている記号は「未入力」にしない', [isLessonCode('道'), isLessonCode('1')], [false, true]);
     });
     // 記号を足す・変える: 「◆」を「授業・小さく・説明あり」で足す。「公」を欠時に、「休」を数えないにする
     withState(s=>{

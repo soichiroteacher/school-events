@@ -463,10 +463,11 @@ Excel出力の関数(`exportTeacherMonthlyXlsx`等)は内部で`downloadBytes(by
 ## 授業の記号の表(2026-12-10)
 
 - ユーザー: 「授業日課の選択肢と、時数の数え方、どこに含めるかがうまく連携されていない。●○を別の記号に変えたり、新しいのを追加したときに、時数との連携がうまくいく方法」。案を出し、ユーザーと決めた: ○は●と同じく実績で「教科が未入力」/ ふだん授業がないコマの「行」は増加時数に数え、内訳を出す / 授業の候補から「弁」を外す。
-- **予定入力の①〜⑥の記号の決まりは、すべて `state.periodCodes` の表から決める**(プログラムに記号を直接書かない)。1行 = `{code, label, kind, subject, style}`。kind: `lesson`(授業。教科は実績で)・`subject`(教科として数える。subject=教科名)・`event`(行事)・`absent`(欠時)・`none`(数えない)・`''`(まだ選んでいない=数えない)。初めは `DEFAULT_PERIOD_CODES`。
+- **予定入力の①〜⑥の記号の決まりは、すべて `state.periodCodes` の表から決める**(プログラムに記号を直接書かない)。1行 = `{code, label, kind, subject, style}`。kind: `lesson`(授業として数える。subject=教科名、空なら教科は実績タブで入れる)・`event`(行事)・`absent`(欠時)・`none`(数えない)・`''`(まだ選んでいない=数えない)。初めは `DEFAULT_PERIOD_CODES`。
 - 関数: `periodKind(v)`(表にない記号は 'lesson'=以前と同じ)、`countsAsLesson`(合計に入れる)、`isAbsentCode`、`isSmallCode`、`codesOfKind`、`kindHoursTotal(tally, kind)`、`lessonHoursTotal`、`periodLegendText`、`codeSubjectMap`・`otherSubjectCodes`(教科との結び付き)。`periodCodeMap()` は速さのため覚えておくので、**表を直したら `periodCodesVer++`**(しないと古い表のまま数える)。
 - 増加時数: `isExtraPeriod` は absent・none 以外。`computeStatsForRange` の `extraEventCount` が、そのうち event のもの(教育課程編成タブの「増加時数のうち、行事のコマ」)。
 - `state.presets.period`(マスの候補)は、いつも表の並びと同じにする(`normalizeState` と表の編集で作る)。入力候補の画面からは「授業日課」の欄を消した。
 - 古いデータ(表がない): `presets.period` の並びから作る(「弁」は外す。道・総・学・音・行・欠は候補から消していても足す。2026-12-10 の一つ前の版の `subjects[].code` も結び付けに移す)。
 - 表の編集は `renderPeriodCodesEditor`(記号・説明・数え方・教科・見た目・使っているマス数・↑↓・削除、「＋ 記号を足す」「初めの値に戻す」、表にない記号の「表に足す」)。記号を変えたときは `replacePeriodCodeInData` で入力済みのマス(`days[].periods` の g1〜g4 と `basePeriods`)を置き換えるか聞く。教科の名前を変える・消すときは、表の `subject` も直す。
+- 2026-12-10 ユーザー「授業、教科は実績タブで入れる と 教科として数える の違いが分かりづらい。教科として数えるだけあればいい」→ 数え方を「授業として数える」1つにし、教科の欄(「(実績タブで入れる)」か教科名)で分けるようにした。古い `kind:'subject'` は `normalizePeriodCodes` で lesson にする。`isLessonCode` は「lesson で教科が決まっていない」記号。
 - 見た目の変化: 教育課程編成タブの「内訳(コマ数)」の列の並びが、表の並び(1〜6・道・総・学・●・○・音)になった(以前は 総・道・学・1〜6…)。
