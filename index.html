@@ -626,13 +626,21 @@
       </div>
       <div class="field-row">
         <label>版・状態表示(月間予定表)</label>
+        <select id="setVersionModeMonthly" style="max-width:220px;">
+          <option value="manual">手入力する</option>
+          <option value="auto">最後に保存した日にする(自動)</option>
+        </select>
         <input type="text" id="setVersionLabelMonthly" placeholder="例: 正式版、保護者説明会時点(4/10)" style="width:260px;">
-        <small class="hint">月間予定表のタイトルに表示されます(印刷・PDF・Excel出力にも反映)。</small>
+        <small class="hint" id="versionAutoHintMonthly">月間予定表のタイトルに表示されます(印刷・PDF・Excel出力にも反映)。</small>
       </div>
       <div class="field-row">
         <label>版・状態表示(年間予定表)</label>
+        <select id="setVersionModeAnnual" style="max-width:220px;">
+          <option value="manual">手入力する</option>
+          <option value="auto">最後に保存した日にする(自動)</option>
+        </select>
         <input type="text" id="setVersionLabelAnnual" placeholder="例: 正式版、保護者説明会時点(4/10)" style="width:260px;">
-        <small class="hint">年間予定表のタイトルに表示されます(印刷・PDF・Excel出力にも反映)。</small>
+        <small class="hint" id="versionAutoHintAnnual">年間予定表のタイトルに表示されます(印刷・PDF・Excel出力にも反映)。</small>
       </div>
       <div class="field-row">
         <label>年度(4月始まり・西暦)</label>
@@ -1031,7 +1039,7 @@
 // 同じ日に複数回更新した場合に見分けがつくよう、時刻まで含める。
 // 画面右上のバッジに表示するほか、保存時にデータファイルのmetaにも書き込まれるため、
 // 「このファイルはいつの時点のアプリで保存されたか」も後から確認できる。
-const APP_VERSION = '2026-12-09 22:30';
+const APP_VERSION = '2026-12-09 23:00';
 
 const DOW = ['日','月','火','水','木','金','土'];
 
@@ -1121,7 +1129,7 @@ function emptyState(){
     formatVersion: 7,
     meta:{ schoolName:'', fiscalYear: now.getMonth()>=3 ? now.getFullYear() : now.getFullYear()-1,
       term2StartMonth: 8, term3StartMonth: 1, // 2学期・3学期の開始月(暦月1-12)。既定は1学期4-7月/2学期8-12月/3学期1-3月
-      versionLabelMonthly:'', versionLabelAnnual:'', // 予定表タイトルに添える版表記(例:"正式版","保護者説明会時点(4/10)")。月間・年間で別々に設定可能。任意
+      versionLabelMonthly:'', versionLabelAnnual:'', versionModeMonthly:'manual', versionModeAnnual:'manual', // 予定表タイトルに添える版表記(例:"正式版","保護者説明会時点(4/10)")。月間・年間で別々に設定可能。任意
       supportClassEnabled:false, supportClassName:'5組' }, // 特別支援学級(4つ目の学級)を予定入力・月間予定表に追加するか、その名称
     manualDayFlags:{},   // "YYYY-MM-DD" -> {mode:'holiday'|'schoolday', label:''}
     holidayOverrides:{}, // "YYYY-MM-DD" -> {type:'add'|'remove', label:''} 特別法による祝日移動等の例外を手動で追加・解除
@@ -1173,6 +1181,8 @@ function normalizeState(obj){
     obj.meta.versionLabelAnnual = typeof obj.meta.versionLabel === 'string' ? obj.meta.versionLabel : '';
   }
   delete obj.meta.versionLabel;
+  // 版の付け方(2026-12-09): 'manual'=手入力 / 'auto'=最後に保存した日。古いデータは手入力
+  ['versionModeMonthly','versionModeAnnual'].forEach(k=>{ if(obj.meta[k]!=='auto') obj.meta[k]='manual'; });
   if(!obj.holidayOverrides || typeof obj.holidayOverrides!=='object') obj.holidayOverrides = {};
   else {
     Object.keys(obj.holidayOverrides).forEach(key=>{
@@ -3651,9 +3661,22 @@ function groupHeaderForExport(cols){
 // kind: 'monthly'(月間予定表)|'annual'(年間予定表) — 月間・年間で別々の表記を設定できる。
 function schoolNameWithVersion(kind){
   const name = state.meta.schoolName || '(学校名未設定)';
-  const raw = kind==='annual' ? state.meta.versionLabelAnnual : state.meta.versionLabelMonthly;
-  const v = (raw||'').trim();
+  const v = versionLabelFor(kind);
   return v ? `${name}　${v}` : name;
+}
+// 版の表記。設定で「最後に保存した日にする(自動)」を選んだときは「12月9日版」のように日付から作る
+// (2026-12-09 ユーザー「最新の更新日をもとに版数をつける方法も用意して選べるように」)。
+// 日付は、データのファイルを最後に保存した日。まだ保存していない変更があるときは今日(印刷するのは今の内容なので)。
+function autoVersionDate(){
+  if(dirty || !state.meta.savedAt) return new Date();
+  const d = new Date(state.meta.savedAt);
+  return isNaN(d) ? new Date() : d;
+}
+function versionLabelFor(kind){
+  const mode = kind==='annual' ? state.meta.versionModeAnnual : state.meta.versionModeMonthly;
+  if(mode === 'auto'){ const d = autoVersionDate(); return `${d.getMonth()+1}月${d.getDate()}日版`; }
+  const raw = kind==='annual' ? state.meta.versionLabelAnnual : state.meta.versionLabelMonthly;
+  return (raw||'').trim();
 }
 
 function buildMonthlyExportGrid(year, month, cols, audience, includeMemo, isReference){
@@ -4094,7 +4117,7 @@ function buildAnnualExportGrid(fy, audience){
   const today = new Date();
   const stamp = formatWarekiDate(today);
   const audienceLabel = audience==='teacher' ? '教職員用' : '家庭用';
-  const annualVersionLabel = (state.meta.versionLabelAnnual||'').trim();
+  const annualVersionLabel = versionLabelFor('annual');
   const titleLine1 = `令和${reiwa}年度　${state.meta.schoolName || '(学校名未設定)'}`;
   const titleLine2 = `年間行事予定(${audienceLabel})` + (annualVersionLabel ? `　【${annualVersionLabel}】` : '');
   grid[0][0] = {v:`${titleLine1}\n${titleLine2}`, style:XSTYLE.TITLE_WRAP};
@@ -5673,6 +5696,8 @@ function renderSettingsTab(){
   document.getElementById('setSchoolName').value = state.meta.schoolName || '';
   document.getElementById('setVersionLabelMonthly').value = state.meta.versionLabelMonthly || '';
   document.getElementById('setVersionLabelAnnual').value = state.meta.versionLabelAnnual || '';
+  document.getElementById('setVersionModeMonthly').value = state.meta.versionModeMonthly || 'manual';
+  document.getElementById('setVersionModeAnnual').value = state.meta.versionModeAnnual || 'manual';
   document.getElementById('setFiscalYear').value = state.meta.fiscalYear;
   document.getElementById('setSupportClassEnabled').checked = !!state.meta.supportClassEnabled;
   document.getElementById('setSupportClassName').value = state.meta.supportClassName || '5組';
@@ -5695,13 +5720,14 @@ function renderSettingsTab(){
   refreshDataDirUI();
   [1,2,3].forEach(g=>{ document.getElementById('setClassCountG'+g).value = state.classCounts['g'+g]; });
   ['setSchoolName','setVersionLabelMonthly','setVersionLabelAnnual','setFiscalYear','setTerm2Start','setTerm3Start',
-   'setSupportClassEnabled','setClassCountG1','setClassCountG2','setClassCountG3',
+   'setSupportClassEnabled','setVersionModeMonthly','setVersionModeAnnual','setClassCountG1','setClassCountG2','setClassCountG3',
    'presetClub','presetLunch','presetPeriod','presetWeeklyDuty',
    'btnImportPrevYearEvents','setColorHoliday','setColorAbsent','setColorExtra','btnResetColors',
    'holidayOvrDate','holidayOvrType','holidayOvrLabel','btnHolidayOvrSave'].forEach(id=>{
     const el = document.getElementById(id);
     if(el) el.disabled = !editUnlocked;
   });
+  updateVersionModeUI();
   // 年度はファイル名(行事予定_YYYY年度.js)で決まるので、本体を開いているときは変えられない。新しい年度はファイルを作る
   if(mainYear && !sampleMode) document.getElementById('setFiscalYear').disabled = true;
 }
@@ -5771,6 +5797,26 @@ document.getElementById('setSchoolName').addEventListener('input', (e)=>{
   state.meta.schoolName = e.target.value;
   document.getElementById('schoolTag').textContent = document.getElementById('schoolTag').title = state.meta.schoolName ? `(${state.meta.schoolName})` : '(未設定)';
   markDirty();
+});
+// 自動のときは手入力の欄を使えなくし、今の表記を横に出す
+function updateVersionModeUI(){
+  [['Monthly','monthly','月間予定表'],['Annual','annual','年間予定表']].forEach(([K,kind,lab])=>{
+    const auto = (state.meta['versionMode'+K]||'manual') === 'auto';
+    const inp = document.getElementById('setVersionLabel'+K);
+    inp.style.display = auto ? 'none' : '';
+    inp.disabled = !editUnlocked || auto;
+    document.getElementById('versionAutoHint'+K).textContent = auto
+      ? `今は「${versionLabelFor(kind)}」と出ます(保存するたびに、その日の日付に変わります)。${lab}のタイトルに表示されます(印刷・PDF・Excel出力にも反映)。`
+      : `${lab}のタイトルに表示されます(印刷・PDF・Excel出力にも反映)。`;
+  });
+}
+['Monthly','Annual'].forEach(K=>{
+  document.getElementById('setVersionMode'+K).addEventListener('change', (e)=>{
+    if(!editUnlocked) return;
+    state.meta['versionMode'+K] = e.target.value === 'auto' ? 'auto' : 'manual';
+    markDirty();
+    updateVersionModeUI();
+  });
 });
 document.getElementById('setVersionLabelMonthly').addEventListener('input', (e)=>{
   if(!editUnlocked) return;
@@ -6048,6 +6094,7 @@ document.getElementById('btnHolidayOvrSave').addEventListener('click', ()=>{
 document.getElementById('helpBody').innerHTML = `
   <h4>更新履歴</h4>
   <ul class="changelog">
+    <li><strong>2026-12-09</strong>: 設定タブの「版・状態表示」で、手入力のほかに「最後に保存した日にする(自動)」を選べるようにしました(例: 12月9日版)。月間予定表・年間予定表で別々に選べます</li>
     <li><strong>2026-12-09</strong>: 設定タブの「印刷部数の記録」をなくしました。ボタンの並びを、学校情報・基本時間割・標準時数・祝日・休業日・入力候補・表示の色・データ・バックアップ・見本 にしました</li>
     <li><strong>2026-12-09</strong>: 「設定(学校名・祝休日)」タブの名前を「設定」にしました。中の表は、上のボタンで1つずつ切り替えて見るようにしました</li>
     <li><strong>2026-12-09</strong>: 教育課程編成タブの表の並びを、授業日数・給食・授業時数・学校行事・欠時数・増加時数・道徳・学活・総合の一覧・曜日・時限別の順にしました</li>

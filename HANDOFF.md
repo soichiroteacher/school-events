@@ -422,3 +422,10 @@ Excel出力の関数(`exportTeacherMonthlyXlsx`等)は内部で`downloadBytes(by
 - `#tab-settings` の直下の `.panel` を `applySectionSwitch` で切り替える(`renderSettingsTab` の最初の1回だけ。表は HTML に書いてあるので、作り直さない)。ボタンは `SETTINGS_SECTION_LABELS`。表を6つのボタンにまとめた(ユーザー指定の順: 学校情報・基本時間割・標準時数(基本の時間割と必要時数)・祝日・休業日(2つ)・入力候補・表示の色・データ・バックアップ・見本(データのフォルダ・データファイル・テストデータ))。「印刷部数の記録」の画面は消した(2026-12-09。データ `printCounts` は `normalizeState` と新年度の引き継ぎに残っているが、画面では見られない。必要なら git の履歴から戻す)。
 - `applySectionSwitch` は、表のキーを「ボタンの文字」にした(同じ文字の表は1つのボタンでまとめて出す)。並びは labels の順(見出しの頭の言葉で探す)。ボタンの帯は `.section-bar.no-head`(月の選択がないので、上の帯のすぐ下に固定)。
 - 注意: 設定の表の見出し(h2)を変える・表を足すときは、`SETTINGS_SECTION_LABELS` も直す。ほかの画面から「設定タブの○○」へ案内している文は、ボタンの名前で探せるようにしてある(ボタンの名前を変えたら、使い方の文も見直す)。
+
+## 版・状態表示の自動(2026-12-09)
+
+- ユーザー: 「版数の入力欄が使いづらい。手入力とは別に、最新の更新日をもとに版数をつける方法も用意して選べるように」。形は「12月9日版」、月間・年間で別々に選ぶ(ユーザーと決めた)。
+- データ: `meta.versionModeMonthly`・`meta.versionModeAnnual`('manual' | 'auto'。ないときは 'manual')。手入力の文字(`versionLabelMonthly`/`Annual`)は自動にしても消さない(手入力に戻すと元の文字が出る)。
+- 表記は `versionLabelFor(kind)` で作る(`schoolNameWithVersion` と年間の Excel のタイトルが使う)。日付は `meta.savedAt`(最後に保存した日)。保存していない変更があるとき(`dirty`)と、まだ一度も保存していないときは今日。
+- 新しい年度のファイルを作るときは、手入力の文字は消し、選び方(自動/手入力)は引き継ぐ。
