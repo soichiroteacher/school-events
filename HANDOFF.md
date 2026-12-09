@@ -195,7 +195,7 @@ Claude Code を使えないときに手で直す手順は [自分で直すとき
 | PDF/印刷(自動縮小付き) | `printCurrentTab`(内容の実測幅から`zoom`スタイルを計算) |
 | 編集モード(名前の入力。パスワードは 2026-11-16 に廃止) | `applyLockUI`, `openPasswordModal`, `submitPasswordUnlock`, `editUnlocked`変数 |
 | 自動バックアップ(IndexedDBにフォルダハンドル保存) | `openBackupDB`, `idbSet/idbGet`, `runBackupNow`, `maybeRunBackup` |
-| サンプルデータ生成/即時読込 | `generateSampleState`, `exportSampleData`, `loadSampleDataInMemory`(**注**: 内部で`editUnlocked`を`false`にリセットするため、呼び出し順に注意) |
+| サンプルデータ生成/即時読込 | `generateSampleState`, `loadSampleDataInMemory`(入口は使い方の画面の一番上の「見本で試す」`#btnLoadSampleNow`。2026-12-09 に設定タブから移し、.json の書き出しは削除)(**注**: 内部で`editUnlocked`を`false`にリセットするため、呼び出し順に注意) |
 | ファイル保存(File System Access API) | `doOpen`, `doSaveAs`, `doSave`, `writeToHandle`, `refreshIfChangedOnDisk`(閲覧中の読み直し), `afterOpenFile`, `lastKnownModified`・`saveConflict`(ほかの保存との確認), `supportsFSA`変数 |
 | 保存/読込(内部形式) | `loadStateFromText(text)` (= `JSON.parse`→`normalizeState`)、保存は各所で`JSON.stringify(state)` |
 
@@ -429,3 +429,8 @@ Excel出力の関数(`exportTeacherMonthlyXlsx`等)は内部で`downloadBytes(by
 - データ: `meta.versionModeMonthly`・`meta.versionModeAnnual`('manual' | 'auto'。ないときは 'manual')。手入力の文字(`versionLabelMonthly`/`Annual`)は自動にしても消さない(手入力に戻すと元の文字が出る)。
 - 表記は `versionLabelFor(kind)` で作る(`schoolNameWithVersion` と年間の Excel のタイトルが使う)。日付は `meta.savedAt`(最後に保存した日)。保存していない変更があるとき(`dirty`)と、まだ一度も保存していないときは今日。
 - 新しい年度のファイルを作るときは、手入力の文字は消し、選び方(自動/手入力)は引き継ぐ。
+
+## 「見本で試す」を使い方の画面へ(2026-12-09)
+
+- ユーザー: 「見本データは既に内部にお試しデータがあるので削除」→ ほかのアプリの置き場所を見て「ほかのアプリに揃えて使い方の中だけでよさそう」。
+- 設定タブの「テストデータ」の表(見本の .json 書き出し・すぐに試す)を消し、「見本で試す」(`#btnLoadSampleNow`)を「使い方 / マニュアル」の `#helpBody` の上(`.help-sample`)に置いた。押すと使い方の画面を閉じて、いつもの確認(`openSampleConfirmModal`)を出す。設定タブのボタンは「データ・バックアップ」に戻した。

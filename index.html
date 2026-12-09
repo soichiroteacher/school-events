@@ -324,6 +324,8 @@
   .modal-foot{padding:12px 18px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:8px;}
   table.edit-log-table{border-collapse:collapse;width:100%;font-size:13.5px;}
   table.edit-log-table th, table.edit-log-table td{border:1px solid var(--line-soft);padding:5px 8px;text-align:left;}
+  .help-sample{display:flex;gap:12px;align-items:center;margin:0 18px;padding:10px 12px;background:#eef6f3;border:1px solid var(--line-soft);border-radius:8px;font-size:13px;line-height:1.6;}
+  .help-sample button{white-space:nowrap;}
   #helpBody h4{color:var(--accent);margin:16px 0 6px;font-size:13.5px;}
   #helpBody p, #helpBody li{font-size:13px;line-height:1.7;color:var(--ink);}
   #helpBody pre{background:#f2f4f5;border:1px solid var(--line-soft);border-radius:6px;padding:10px 12px;font-size:12px;white-space:pre-wrap;line-height:1.6;}
@@ -788,19 +790,6 @@
       </p>
     </div>
 
-    <div class="panel">
-      <h2>テストデータ</h2>
-      <p style="font-size:12.5px;color:var(--ink-soft);margin-top:0;">
-        元のExcelファイルの実際の記載内容を参考にした、4月分のサンプルデータを.jsonファイルとして書き出せます。
-        現在編集中のデータには影響しません。「データを読み込む(復元)」でこのファイルを選ぶと、見るだけで中身を確かめられます。
-      </p>
-      <button id="btnExportSample">サンプルデータ(.json)を出力</button>
-      <button id="btnLoadSampleNow" class="ghost" style="margin-left:8px;">サンプルデータをすぐに試す</button>
-      <p style="font-size:12px;color:var(--warn);margin:8px 0 0;">
-        「すぐに試す」は、画面上のデータをサンプルに一時的に置き換えるだけで、開いていたファイル自体は一切変更・上書きされません。
-        置き換え後は保存されないので、元のファイルが書き換わることはありません(お手元のデータに戻るには、画面上部の「いつものファイルに戻る」を押してください)。
-      </p>
-    </div>
   </div>
 </main>
 
@@ -1016,6 +1005,11 @@
       <h3>使い方 / マニュアル</h3>
       <button class="ghost" id="helpModalClose">✕ 閉じる</button>
     </div>
+    <!-- 見本で試す: ほかの校務アプリと同じく、使い方の中に置く(2026-12-09。以前は設定タブの「テストデータ」) -->
+    <div class="help-sample">
+      <div><strong>見本で試す</strong>: 架空の学校の行事予定(見本)に切り替えて、どのタブも自由に操作できます。見本は保存されず、開いていたデータのファイルは変わりません(戻るときは、画面上部の「いつものファイルに戻る」)。</div>
+      <button id="btnLoadSampleNow" class="primary">見本で試す</button>
+    </div>
     <div class="modal-body" id="helpBody"></div>
     <div class="modal-foot"><button id="btnHelpClose2">閉じる</button></div>
   </div>
@@ -1039,7 +1033,7 @@
 // 同じ日に複数回更新した場合に見分けがつくよう、時刻まで含める。
 // 画面右上のバッジに表示するほか、保存時にデータファイルのmetaにも書き込まれるため、
 // 「このファイルはいつの時点のアプリで保存されたか」も後から確認できる。
-const APP_VERSION = '2026-12-09 23:00';
+const APP_VERSION = '2026-12-09 23:20';
 
 const DOW = ['日','月','火','水','木','金','土'];
 
@@ -2240,15 +2234,6 @@ function generateSampleState(){
   return s;
 }
 
-function exportSampleData(){
-  const sample = generateSampleState();
-  const blob = new Blob([stateToText(sample)], {type:'application/json'});
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url; a.download = 'サンプルデータ_4月.json';
-  document.body.appendChild(a); a.click(); a.remove();
-  URL.revokeObjectURL(url);
-}
 
 function openSampleConfirmModal(){
   document.getElementById('sampleConfirmDirtyWarning').style.display = dirty ? '' : 'none';
@@ -5009,12 +4994,12 @@ const STATS_SECTION_LABELS = [
 ];
 // 設定タブ(2026-12-09。ユーザー「設定タブの内容も長くなってるので、先ほどと同様に見やすく」)
 const SETTINGS_SECTION_LABELS = [
-  // 2026-12-09 ユーザー指定の順。「印刷部数の記録」は消した。データまわりと見本データは1つにまとめた
+  // 2026-12-09 ユーザー指定の順。「印刷部数の記録」は消した。データまわりは1つにまとめた。見本データの欄は消し、「見本で試す」は使い方の画面の一番上へ(ほかのアプリにそろえた)
   ['学校情報', '学校情報'],
   ['基本の時間割', '基本時間割・標準時数'], ['必要時数', '基本時間割・標準時数'],
   ['祝日・休業日', '祝日・休業日'], ['祝日の例外', '祝日・休業日'],
   ['入力候補', '入力候補'], ['表示の色', '表示の色'],
-  ['データのフォルダ', 'データ・バックアップ・見本'], ['データファイル', 'データ・バックアップ・見本'], ['テストデータ', 'データ・バックアップ・見本']
+  ['データのフォルダ', 'データ・バックアップ'], ['データファイル', 'データ・バックアップ']
 ];
 function applySectionSwitch(wrap, barId, storeKey, labels){
   const bar = document.getElementById(barId);
@@ -6094,6 +6079,7 @@ document.getElementById('btnHolidayOvrSave').addEventListener('click', ()=>{
 document.getElementById('helpBody').innerHTML = `
   <h4>更新履歴</h4>
   <ul class="changelog">
+    <li><strong>2026-12-09</strong>: 設定タブの「テストデータ」をなくし、「見本で試す」を「使い方 / マニュアル」の一番上に移しました(見本の .json の書き出しはなくしました)</li>
     <li><strong>2026-12-09</strong>: 設定タブの「版・状態表示」で、手入力のほかに「最後に保存した日にする(自動)」を選べるようにしました(例: 12月9日版)。月間予定表・年間予定表で別々に選べます</li>
     <li><strong>2026-12-09</strong>: 設定タブの「印刷部数の記録」をなくしました。ボタンの並びを、学校情報・基本時間割・標準時数・祝日・休業日・入力候補・表示の色・データ・バックアップ・見本 にしました</li>
     <li><strong>2026-12-09</strong>: 「設定(学校名・祝休日)」タブの名前を「設定」にしました。中の表は、上のボタンで1つずつ切り替えて見るようにしました</li>
@@ -6243,8 +6229,8 @@ document.getElementById('helpBody').innerHTML = `
   <h4>職場サーバー等で共有する場合の同時編集への注意</h4>
   <p>このアプリには、複数人が同時に編集した場合の排他制御(片方の変更を待たせる仕組み)はありません。.jsファイルを職場サーバーなど複数人がアクセスできる場所に置いている場合、同時に編集して保存すると、後から保存した方の内容で上書きされてしまいます。これを防ぐ簡易的な仕組みとして、「編集する」を押した時点の状態を記録しており、直近15分以内に別の先生が編集している場合は、編集を始める前に確認メッセージが表示されます。また、閲覧のみの状態でも、画面上部に「⚠ ○○先生が編集中(◯◯:◯◯〜)」と表示されることがあります。ただしこれはあくまで簡易的な目安です。基本的には「編集は同時に1人だけ」という運用を徹底してください。</p>
 
-  <h4>テストデータでの動作確認</h4>
-  <p>「設定」タブの「テストデータ」から、元のExcelファイルの実際の記載内容を参考にした4月分のサンプルデータを.jsonファイルとして書き出せます。現在編集中のデータには影響しません。書き出したファイルを「データを読み込む(復元)」で選ぶと、見るだけで入力例が入った状態の各タブの表示やExcel出力を試せます。すぐに試したいだけなら「サンプルデータをすぐに試す」ボタンで、ファイルを介さずその場で画面上のデータをサンプルに切り替えられます。この操作は開いていたファイル自体を一切変更・上書きしません(保存先が未設定の状態になるため、誤って元のファイルに保存される心配もありません)。お手元のデータに戻るときは、画面上部の「いつものファイルに戻る」を押してください。</p>
+  <h4>見本で試す</h4>
+  <p>この「使い方 / マニュアル」の一番上の「見本で試す」を押すと、架空の学校の行事予定(見本)に切り替わります。見本のあいだは保存されず、開いていたデータのファイルは変わりません。いつものデータに戻るには、画面上部の「いつものファイルに戻る」を押します。</p>
 
   <h4>特別支援学級の追加</h4>
   <p>「設定」タブの「特別支援学級を追加する」にチェックを入れると、予定入力タブと月間予定表(画面表示・Excel出力とも)の「給食」「登校日」「授業(①〜⑥)」の各欄に、4つ目の学級が追加されます。学級名は右の欄で自由に変更でき、既定は「5組」です(名前を変えるとすぐに見出しへ反映されます)。年間予定表(画面表示・Excel出力とも)の年計・学期計・月計には④として加わりますが、時数・集計タブの各種集計には反映されません(1〜3年のみの集計のままです)。チェックを外すと欄は非表示になりますが、入力済みのデータは消えずに残るので、後で再度チェックを入れれば復元されます。</p>
@@ -7075,8 +7061,10 @@ document.getElementById('btnExportTeacherXlsx').addEventListener('click', ()=> o
 document.getElementById('btnExportFamilyXlsx').addEventListener('click', ()=> openMonthPickerModal('family'));
 document.getElementById('btnExportAnnualTeacherXlsx').addEventListener('click', ()=> exportAnnualXlsx('teacher'));
 document.getElementById('btnExportAnnualFamilyXlsx').addEventListener('click', ()=> exportAnnualXlsx('family'));
-document.getElementById('btnExportSample').addEventListener('click', exportSampleData);
-document.getElementById('btnLoadSampleNow').addEventListener('click', openSampleConfirmModal);
+document.getElementById('btnLoadSampleNow').addEventListener('click', ()=>{
+  document.getElementById('helpOverlay').classList.remove('show'); // 使い方の画面を閉じてから確かめる
+  openSampleConfirmModal();
+});
 document.getElementById('sampleConfirmClose').addEventListener('click', closeSampleConfirmModal);
 document.getElementById('sampleConfirmCancel').addEventListener('click', closeSampleConfirmModal);
 document.getElementById('sampleConfirmOk').addEventListener('click', ()=>{
