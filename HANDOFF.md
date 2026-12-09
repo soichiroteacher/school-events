@@ -374,3 +374,10 @@ Excel出力の関数(`exportTeacherMonthlyXlsx`等)は内部で`downloadBytes(by
 - 本来は、IndexedDB に覚えたフォルダ(`dataDirHandle`)に対して `requestPermission` で許可の窓を出すだけのはず。それが失敗して `chooseDataDir` に落ちている。原因はまだ分からない(ブラウザがフォルダを覚えていない/許可の確認で例外が出る/共有サーバーにすぐつながらない、など)。
 - 手当て: `prepareFolderForEdit` で、使えなかった理由を確認メッセージに出し、localStorage `eventapp_dirProblem` に残して設定タブの「データのフォルダ」の横にも出す(`setDirProblem`)。開くのに例外が出たら1.5秒待って1回だけやり直す。フォルダを一度選んだことは `eventapp_dirChosenOnce` に残し、IndexedDB から消えていたら「覚えていなかった」と分かるようにした。
 - 次にやること: ユーザーから理由の文を聞いて、本当の原因を直す。
+
+## 行事名の時刻を年間予定表で出さない(2026-12-09)
+
+- ユーザー: 「漢字検定(15:00～)などのようにしたときに、時間の部分は年間には出したくありません」。
+- 時刻は欄を分けず、行事名に書いてもらう。`stripTimeNotes(text)` が、行事(全角スペース区切り)ごとに、時刻の入ったかっこ書き(半角・全角のかっこ、`15:00`・`15：00`・`15時`・`15時半`・全角数字)と、かっこのない時刻(`数検 15:00～`)を消す。時刻のないかっこ書き(`期末テスト(1日目)`)と `5時間授業` は残す。
+- 使う場所は `buildAnnualEventParts`(`keepPeriods` のないとき = 年間予定表の画面・Excel)。頭の①②を消す `stripPeriodPrefixes` と同じ所。`isParentVisitItem` も消したあとの名前と比べる(家庭用で太字が外れないように)。
+- 月間予定表・予定入力・時数の一覧(`keepPeriods:true`)には時刻が残る。
