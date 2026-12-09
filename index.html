@@ -1033,7 +1033,7 @@
 // 同じ日に複数回更新した場合に見分けがつくよう、時刻まで含める。
 // 画面右上のバッジに表示するほか、保存時にデータファイルのmetaにも書き込まれるため、
 // 「このファイルはいつの時点のアプリで保存されたか」も後から確認できる。
-const APP_VERSION = '2026-12-10 00:00';
+const APP_VERSION = '2026-12-10 00:30';
 
 const DOW = ['日','月','火','水','木','金','土'];
 
@@ -7139,7 +7139,18 @@ applyColorSettings();
 renderAgenda();
 document.getElementById('appVersionTag').textContent = 'v'+APP_VERSION;
 updateFileVersionInfo();
-startupOpenDataDir();
+// 開発用: アドレスの最後が「#check」のときは、データのファイルを開かずに見本データで計算の自動チェックをする
+// (tests/check.js。先生方の ZIP には入らない。中身は tests/check.js の先頭を参照)
+if(location.hash === '#check'){
+  loadSampleDataInMemory();
+  const loadJs = src => new Promise(res=>{ const el = document.createElement('script'); el.src = src + '?t=' + Date.now(); el.onload = res; el.onerror = res; document.head.appendChild(el); });
+  loadJs('tests/expected.js').then(()=>loadJs('tests/check.js')).then(()=>{
+    if(window.runSchoolEventsCheck) window.runSchoolEventsCheck();
+    else alert('tests/check.js が見つかりません(計算の自動チェックは開発用のフォルダでだけ使えます)。');
+  });
+} else {
+  startupOpenDataDir();
+}
 
 document.getElementById('btnResetWidths').addEventListener('click', ()=>{
   if(!editUnlocked){ openPasswordModal(); return; }
