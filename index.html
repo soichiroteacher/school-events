@@ -1029,7 +1029,7 @@
 // 同じ日に複数回更新した場合に見分けがつくよう、時刻まで含める。
 // 画面右上のバッジに表示するほか、保存時にデータファイルのmetaにも書き込まれるため、
 // 「このファイルはいつの時点のアプリで保存されたか」も後から確認できる。
-const APP_VERSION = '2026-12-03 19:30';
+const APP_VERSION = '2026-12-09 10:00';
 
 const DOW = ['日','月','火','水','木','金','土'];
 
@@ -2409,11 +2409,20 @@ function setFileBanner(html, kind){
   b.style.cssText = 'display:block;margin:8px 16px;font-size:14px;' + (kind==='warn' ? 'background:#fdecea;border-color:#e6a9a3;color:#8a1f17;' : '');
 }
 function onBannerClick(id, fn){ const el = document.getElementById(id); if(el) el.addEventListener('click', fn); }
+// 前に選んだフォルダが使えなかった理由(画面に出す。再起動のたびにフォルダを選ぶ画面になる、という声があったため 2026-12-09)
+let lastDirProblem = '';
+function setDirProblem(msg){
+  lastDirProblem = msg;
+  try{ localStorage.setItem('eventapp_dirProblem', new Date().toLocaleString('ja-JP') + ' ' + msg); }catch(e){}
+}
 async function ensureDirPermission(dir, ask){
   try{
     if(await dir.queryPermission({mode:'readwrite'}) === 'granted') return true;
-    if(ask) return (await dir.requestPermission({mode:'readwrite'})) === 'granted';
-  }catch(e){}
+    if(!ask) return false;
+    const r = await dir.requestPermission({mode:'readwrite'});
+    if(r === 'granted') return true;
+    setDirProblem('フォルダの編集の許可が得られませんでした(許可の窓で「許可しない」が選ばれたか、窓が閉じられました)');
+  }catch(e){ setDirProblem(`フォルダの許可を確かめられませんでした(${e.name}: ${e.message})`); }
   return false;
 }
 
@@ -2613,7 +2622,8 @@ async function chooseDataDir(){
     try{ await dir.getFileHandle('index.html'); hasApp = true; }catch(e){}
     if(!hasApp){ alert(`選んだフォルダ「${dir.name}」には、このアプリ(index.html)がありません。\n\nアプリ(index.html)とデータのファイル(行事予定_○年度.js)が入っている、アプリと同じフォルダを選んでください。`); return false; }
     dataDirHandle = dir;
-    try{ await idbSet('dataDirHandle', dir); }catch(e){}
+    try{ await idbSet('dataDirHandle', dir); }catch(e){ setDirProblem(`選んだフォルダをブラウザに覚えられませんでした(${e.name}: ${e.message})`); }
+    try{ localStorage.setItem('eventapp_dirChosenOnce', '1'); }catch(e){}
     await openFromDataDir(dir, true);
     refreshDataDirUI();
     return true;
@@ -2684,13 +2694,30 @@ async function prepareFolderForEdit(){
   if(sampleMode || fileHandle) return true;
   if(viewOnly) return false;
   if(!supportsFSA){ alert('このブラウザでは編集できません。Chrome または Edge で開いてください。'); return false; }
-  if(!dataDirHandle){ try{ dataDirHandle = await idbGet('dataDirHandle'); }catch(e){} }
-  if(dataDirHandle){
-    try{ if(await openFromDataDir(dataDirHandle, true) && fileHandle) return true; }catch(e){}
-    if(fileHandle) return true;
-    if(viewOnly) return false; // 移し替えの案内を出した
+  lastDirProblem = '';
+  if(!dataDirHandle){
+    try{ dataDirHandle = await idbGet('dataDirHandle'); }catch(e){ setDirProblem(`ブラウザの保存場所(IndexedDB)を読めませんでした(${e.name}: ${e.message})`); }
   }
-  if(!confirm('編集するには、最初に一度だけ、データのフォルダ(このアプリ index.html があるフォルダ)を選んでもらいます。\n\n「OK」を押すと、フォルダを選ぶ画面が開きます。')) return false;
+  const hadDir = !!dataDirHandle;
+  if(dataDirHandle){
+    // 許可の窓はボタンを押した直後にしか出せないので、ここまでに時間のかかる処理をはさまない
+    let ok = false;
+    try{ ok = await openFromDataDir(dataDirHandle, true); }
+    catch(e){
+      // 共有サーバーにすぐにつながらないことがあるので、少し待ってもう一度だけ試す
+      try{ await new Promise(res=>setTimeout(res, 1500)); ok = await openFromDataDir(dataDirHandle, false); }
+      catch(e2){ setDirProblem(`前に選んだフォルダ「${dataDirHandle.name}」を開けませんでした(${e2.name}: ${e2.message})`); }
+    }
+    if(fileHandle) return true;
+    if(ok) return false; // 移し替えの案内、または空のフォルダの案内を出した
+  } else {
+    let chosen = null; try{ chosen = localStorage.getItem('eventapp_dirChosenOnce'); }catch(e){}
+    if(chosen && !lastDirProblem) setDirProblem('前に選んだフォルダを、ブラウザが覚えていませんでした(ブラウザを閉じるときにサイトのデータを消す設定になっていないか確かめてください)');
+  }
+  const msg = (hadDir || lastDirProblem)
+    ? `前に選んだデータのフォルダを使えませんでした。\n理由: ${lastDirProblem || '分かりません'}\n\nもう一度、データのフォルダ(このアプリ index.html があるフォルダ)を選んでください。「OK」を押すと、フォルダを選ぶ画面が開きます。`
+    : '編集するには、最初に一度だけ、データのフォルダ(このアプリ index.html があるフォルダ)を選んでもらいます。\n\n「OK」を押すと、フォルダを選ぶ画面が開きます。';
+  if(!confirm(msg)) return false;
   await chooseDataDir();
   return !!fileHandle;
 }
@@ -2699,6 +2726,9 @@ async function refreshDataDirUI(){
   const st = document.getElementById('dataDirStatus');
   if(!st) return;
   st.textContent = dataDirHandle ? `データのフォルダ: ${dataDirHandle.name}` : 'データのフォルダ: まだ選んでいません';
+  // 前に選んだフォルダが使えなかったときの理由(困ったときに開発者へ伝えてもらうため)
+  let prob = ''; try{ prob = localStorage.getItem('eventapp_dirProblem') || ''; }catch(e){}
+  if(prob) st.textContent += `(前回うまく開けなかった理由: ${prob})`;
   const n = await countBackups().catch(()=>null);
   document.getElementById('backupCountStatus').textContent = n===null ? '(データのフォルダを開くと表示します)' : `「バックアップ」フォルダに ${n} 件`;
   const btn = document.getElementById('btnNewYearFile');
