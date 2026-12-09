@@ -745,26 +745,6 @@
     </div>
 
     <div class="panel">
-      <h2>印刷部数の記録</h2>
-      <p style="font-size:12.5px;color:var(--ink-soft);margin-top:0;">
-        行事予定などを印刷して配布した際の部数を記録しておけます(職員配布は誰に何枚か、生徒配布は学年など何枚か)。
-      </p>
-      <div class="field-row" style="flex-wrap:wrap;gap:8px;align-items:center;">
-        <input type="date" id="printCountDate">
-        <select id="printCountTarget" style="max-width:100px;">
-          <option value="staff">職員配布</option>
-          <option value="student">生徒配布</option>
-        </select>
-        <input type="text" id="printCountWho" placeholder="誰に/対象(例: 教頭、1年)" style="max-width:200px;">
-        <input type="number" id="printCountNum" placeholder="枚数" min="0" style="max-width:90px;">
-        <input type="text" id="printCountNote" placeholder="メモ(任意)" style="max-width:200px;">
-        <button id="btnPrintCountSave" class="primary">保存</button>
-        <span id="printCountMsg" style="font-size:12.5px;color:var(--warn);"></span>
-      </div>
-      <div class="holiday-list" id="printCountList" style="margin-top:10px;"></div>
-    </div>
-
-    <div class="panel">
       <h2>データのフォルダとバックアップ</h2>
       <p style="font-size:12.5px;color:var(--ink-soft);margin-top:0;">
         データは、校務共有サーバーのフォルダに、年度ごとに「行事予定_2026年度.js」のような名前で置きます。
@@ -1051,7 +1031,7 @@
 // 同じ日に複数回更新した場合に見分けがつくよう、時刻まで含める。
 // 画面右上のバッジに表示するほか、保存時にデータファイルのmetaにも書き込まれるため、
 // 「このファイルはいつの時点のアプリで保存されたか」も後から確認できる。
-const APP_VERSION = '2026-12-09 22:00';
+const APP_VERSION = '2026-12-09 22:30';
 
 const DOW = ['日','月','火','水','木','金','土'];
 
@@ -5006,11 +4986,12 @@ const STATS_SECTION_LABELS = [
 ];
 // 設定タブ(2026-12-09。ユーザー「設定タブの内容も長くなってるので、先ほどと同様に見やすく」)
 const SETTINGS_SECTION_LABELS = [
-  ['学校情報', '学校情報'], ['表示の色', '表示の色'],
-  ['基本の時間割', '時間割・必要時数'], ['必要時数', '時間割・必要時数'],
+  // 2026-12-09 ユーザー指定の順。「印刷部数の記録」は消した。データまわりと見本データは1つにまとめた
+  ['学校情報', '学校情報'],
+  ['基本の時間割', '基本時間割・標準時数'], ['必要時数', '基本時間割・標準時数'],
   ['祝日・休業日', '祝日・休業日'], ['祝日の例外', '祝日・休業日'],
-  ['入力候補', '入力候補'], ['印刷部数', '印刷部数の記録'],
-  ['データのフォルダ', 'データ・バックアップ'], ['データファイル', 'データ・バックアップ'], ['テストデータ', '見本データ']
+  ['入力候補', '入力候補'], ['表示の色', '表示の色'],
+  ['データのフォルダ', 'データ・バックアップ・見本'], ['データファイル', 'データ・バックアップ・見本'], ['テストデータ', 'データ・バックアップ・見本']
 ];
 function applySectionSwitch(wrap, barId, storeKey, labels){
   const bar = document.getElementById(barId);
@@ -5711,94 +5692,19 @@ function renderSettingsTab(){
   document.getElementById('presetPeriod').value = state.presets.period.join('、');
   document.getElementById('presetWeeklyDuty').value = state.presets.weeklyDuty.join('、');
   renderRequiredHoursEditor();
-  renderPrintCountList();
   refreshDataDirUI();
   [1,2,3].forEach(g=>{ document.getElementById('setClassCountG'+g).value = state.classCounts['g'+g]; });
   ['setSchoolName','setVersionLabelMonthly','setVersionLabelAnnual','setFiscalYear','setTerm2Start','setTerm3Start',
    'setSupportClassEnabled','setClassCountG1','setClassCountG2','setClassCountG3',
    'presetClub','presetLunch','presetPeriod','presetWeeklyDuty',
    'btnImportPrevYearEvents','setColorHoliday','setColorAbsent','setColorExtra','btnResetColors',
-   'holidayOvrDate','holidayOvrType','holidayOvrLabel','btnHolidayOvrSave',
-   'printCountDate','printCountTarget','printCountWho','printCountNum','printCountNote','btnPrintCountSave'].forEach(id=>{
+   'holidayOvrDate','holidayOvrType','holidayOvrLabel','btnHolidayOvrSave'].forEach(id=>{
     const el = document.getElementById(id);
     if(el) el.disabled = !editUnlocked;
   });
   // 年度はファイル名(行事予定_YYYY年度.js)で決まるので、本体を開いているときは変えられない。新しい年度はファイルを作る
   if(mainYear && !sampleMode) document.getElementById('setFiscalYear').disabled = true;
 }
-function renderPrintCountList(){
-  const wrap = document.getElementById('printCountList');
-  if(!wrap) return;
-  const list = state.printCounts.slice().sort((a,b)=> (a.date||'').localeCompare(b.date||'') || a.id.localeCompare(b.id));
-  const totalStaff = list.filter(p=>p.target==='staff').reduce((s,p)=>s+(p.count||0),0);
-  const totalStudent = list.filter(p=>p.target==='student').reduce((s,p)=>s+(p.count||0),0);
-  let html = `<p style="padding:8px 10px 0;font-size:12.5px;color:var(--ink-soft);">合計: 職員配布 ${totalStaff}枚 / 生徒配布 ${totalStudent}枚</p>`;
-  if(list.length===0){
-    html += '<p style="padding:10px;font-size:12.5px;color:var(--ink-soft);">記録はまだありません。</p>';
-  } else {
-    html += `<table><thead><tr><th>日付</th><th>区分</th><th>誰に/対象</th><th>枚数</th><th>メモ</th><th></th></tr></thead><tbody>${
-      list.map(p=>`<tr>
-        <td>${p.date||''}</td>
-        <td>${p.target==='staff'?'職員配布':'生徒配布'}</td>
-        <td>${escapeHtml(p.staffName||'')}</td>
-        <td>${p.count||0}</td>
-        <td>${escapeHtml(p.note||'')}</td>
-        <td>
-          <button class="ghost tiny" data-editpc="${p.id}">編集</button>
-          <button class="ghost tiny danger" data-delpc="${p.id}">削除</button>
-        </td>
-      </tr>`).join('')
-    }</tbody></table>`;
-  }
-  wrap.innerHTML = html;
-  wrap.querySelectorAll('button[data-editpc]').forEach(btn=>{
-    btn.disabled = !editUnlocked;
-    btn.addEventListener('click', ()=>{
-      if(!editUnlocked) return;
-      const p = state.printCounts.find(x=>x.id===btn.dataset.editpc);
-      if(!p) return;
-      document.getElementById('printCountDate').value = p.date||'';
-      document.getElementById('printCountTarget').value = p.target;
-      document.getElementById('printCountWho').value = p.staffName||'';
-      document.getElementById('printCountNum').value = p.count||0;
-      document.getElementById('printCountNote').value = p.note||'';
-      document.getElementById('printCountMsg').textContent = '';
-      state.printCounts = state.printCounts.filter(x=>x.id!==p.id);
-      markDirty();
-      renderPrintCountList();
-    });
-  });
-  wrap.querySelectorAll('button[data-delpc]').forEach(btn=>{
-    btn.disabled = !editUnlocked;
-    btn.addEventListener('click', ()=>{
-      if(!editUnlocked) return;
-      state.printCounts = state.printCounts.filter(x=>x.id!==btn.dataset.delpc);
-      markDirty();
-      renderPrintCountList();
-    });
-  });
-}
-document.getElementById('btnPrintCountSave').addEventListener('click', ()=>{
-  if(!editUnlocked) return;
-  const msgEl = document.getElementById('printCountMsg');
-  const target = document.getElementById('printCountTarget').value;
-  const count = Number(document.getElementById('printCountNum').value);
-  if(!Number.isFinite(count) || count<0){ msgEl.textContent = '枚数を入力してください。'; return; }
-  state.printCounts.push({
-    id: genId(),
-    date: document.getElementById('printCountDate').value || '',
-    target: target==='student' ? 'student' : 'staff',
-    staffName: document.getElementById('printCountWho').value.trim(),
-    count,
-    note: document.getElementById('printCountNote').value.trim()
-  });
-  msgEl.textContent = '';
-  document.getElementById('printCountWho').value = '';
-  document.getElementById('printCountNum').value = '';
-  document.getElementById('printCountNote').value = '';
-  markDirty();
-  renderPrintCountList();
-});
 function renderRequiredHoursEditor(){
   const wrap = document.getElementById('requiredHoursWrap');
   if(!wrap) return;
@@ -6142,7 +6048,8 @@ document.getElementById('btnHolidayOvrSave').addEventListener('click', ()=>{
 document.getElementById('helpBody').innerHTML = `
   <h4>更新履歴</h4>
   <ul class="changelog">
-    <li><strong>2026-12-09</strong>: 「設定(学校名・祝休日)」タブの名前を「設定」にしました。中の表は、上のボタン(学校情報・表示の色・時間割・必要時数・祝日・休業日・入力候補・印刷部数の記録・データ・バックアップ・見本データ)で1つずつ切り替えて見るようにしました</li>
+    <li><strong>2026-12-09</strong>: 設定タブの「印刷部数の記録」をなくしました。ボタンの並びを、学校情報・基本時間割・標準時数・祝日・休業日・入力候補・表示の色・データ・バックアップ・見本 にしました</li>
+    <li><strong>2026-12-09</strong>: 「設定(学校名・祝休日)」タブの名前を「設定」にしました。中の表は、上のボタンで1つずつ切り替えて見るようにしました</li>
     <li><strong>2026-12-09</strong>: 教育課程編成タブの表の並びを、授業日数・給食・授業時数・学校行事・欠時数・増加時数・道徳・学活・総合の一覧・曜日・時限別の順にしました</li>
     <li><strong>2026-12-09</strong>: 「給食」タブと「時数・集計」タブを1つにし、「教育課程編成」タブにしました。初めは学期と年間計だけを出し、月はチェックを入れた月だけ列に足します(いくつでも)。授業日数の週数・学校行事の「教員のみの内容がある日数」・授業時数の「欠」の列はなくしました。欠時数・増加時数は学年ごとに分け、あった日の一覧(増加は何を入れたか)を出します。「必要時数との比較」と「授業時数の内訳」は「授業時数」にまとめました。給食の3つの表は1つにまとめ、給食のない日の一覧はたためるようにしました</li>
     <li><strong>2026-12-09</strong>: 時数・集計タブと給食タブの表を、上のボタンで1つずつ切り替えて見るようにしました。月を選ぶ欄・ボタン・表の見出しは、下の方を見ていても画面の上に残ります</li>
@@ -6375,9 +6282,6 @@ document.getElementById('helpBody').innerHTML = `
     <li>「基本時間割(月〜金)」に学級ごとの曜日別の時間割を登録し、「この月に貼り付け」を押すと、表示中の学級すべてについて、予定入力で「1」〜「6」が入っているコマにまとめて教科を入れられます。数字は基本時間割の何時間目かとして扱います(例: 月曜の③に「2」とあれば月曜の②の教科)。すでに教科が入っているコマと「●」のコマは変更しません。貼り付けも「元に戻す」で取り消せます。</li>
     <li>「教科別時数と達成率」では、表示中の学級について、教科ごとの今日までのコマ数と目標(設定タブの必要時数)に対する達成率、その月のコマ数、予定を含めた年度計の見込みを一覧で表示します。見込みが100%に届かない教科は赤字になります。特別支援学級(5組)は対象外です。</li>
   </ul>
-
-  <h4>印刷部数の記録</h4>
-  <p>「設定」タブの「印刷部数の記録」では、行事予定などを印刷して配布した部数を、日付・区分(職員配布/生徒配布)・誰に(または対象学年など)・枚数・メモとして記録できます。一覧の「編集」でその内容を入力欄に呼び出して再保存、「削除」で記録を削除できます。職員配布・生徒配布それぞれの合計枚数が一覧の上部に表示されます。</p>
 
   <h4>アプリの不具合・様式変更をAIに依頼するときの書き方</h4>
   <pre>1. 対象ファイル: このアプリの index.html(添付/アップロード)
