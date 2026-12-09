@@ -1033,7 +1033,7 @@
 // 同じ日に複数回更新した場合に見分けがつくよう、時刻まで含める。
 // 画面右上のバッジに表示するほか、保存時にデータファイルのmetaにも書き込まれるため、
 // 「このファイルはいつの時点のアプリで保存されたか」も後から確認できる。
-const APP_VERSION = '2026-12-09 23:40';
+const APP_VERSION = '2026-12-09 23:50';
 
 const DOW = ['日','月','火','水','木','金','土'];
 
@@ -2912,7 +2912,7 @@ function buildCOLS(){
     {key:'planningMeeting', label:'企画会議', w:30, type:'checkbox', vertical:true},
     {key:'staffMeeting', label:'職員会議', w:30, type:'checkbox', vertical:true},
     {key:'cleaning', label:'掃除', w:30, type:'checkbox', vertical:true, hint:'既定は平日「あり」・土日祝「なし」。月間予定表の「掃除」欄には「なし」の日だけ×が表示されます'},
-    {key:'club', label:'放課後', w:52, dl:'dl-club', placeholder:'空欄=あり', hint:'空欄は「活動あり」の意味になります。活動なしの日や、時刻の決まりがある日だけ入力してください(例: ×、部活×、校庭×、15:00以降、再15:00以降)。マスを押すと候補が出ます'},
+    {key:'club', label:'放課後', w:52, dl:'dl-club', hint:'空欄は「活動あり」の意味になります。活動なしの日や、時刻の決まりがある日だけ入力してください(例: ×、部活×、校庭×、15:00以降、再15:00以降)。マスを押すと候補が出ます'},
     {key:'lunchG1', label:'1年', w:36, dl:'dl-lunch', grpLunch:true, cls:'small-input', hint:'○(給食)・×(給食なし)・弁(お弁当)などを入力できます。候補から選ぶか直接入力してください'},
     {key:'lunchG2', label:'2年', w:36, dl:'dl-lunch', grpLunch:true, cls:'small-input'},
     {key:'lunchG3', label:'3年', w:36, dl:'dl-lunch', grpLunch:true, cls:'small-input'},
@@ -6082,6 +6082,7 @@ document.getElementById('btnHolidayOvrSave').addEventListener('click', ()=>{
 document.getElementById('helpBody').innerHTML = `
   <h4>更新履歴</h4>
   <ul class="changelog">
+    <li><strong>2026-12-09</strong>: 予定入力の「放課後」のマスに薄く出ていた「空欄=あり」をなくしました(マスが狭く「空欄=あ」と切れて見えていたため。説明は列の見出しにマウスを当てると出ます)</li>
     <li><strong>2026-12-09</strong>: 月間予定表の表示を速くしました(約0.9秒→約0.07秒。見た目は前と同じです)</li>
     <li><strong>2026-12-09</strong>: 設定タブの「テストデータ」をなくし、「見本で試す」を「使い方 / マニュアル」の一番上に移しました(見本の .json の書き出しはなくしました)</li>
     <li><strong>2026-12-09</strong>: 設定タブの「版・状態表示」で、手入力のほかに「最後に保存した日にする(自動)」を選べるようにしました(例: 12月9日版)。月間予定表・年間予定表で別々に選べます</li>
