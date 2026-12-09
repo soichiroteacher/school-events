@@ -414,4 +414,4 @@ Excel出力の関数(`exportTeacherMonthlyXlsx`等)は内部で`downloadBytes(by
 - 欠時数・増加時数: 表の中を「欠時数」「増加時数」の区切りの行(`tr.stats-group`)で分け、その下に1〜3年。あった日の一覧は `listAbsentExtraDays(monthList)`(数え方は `computeStatsForRange` と同じ。欠=「欠」、増加=`isExtraPeriod`)。チェックした月があればその月、なければ年間。
 - 授業時数: 学年ごとに「内訳(コマ数)」(合計と、離して「行」。「欠」の列はなくした)と「必要時数との比較」。
 - 道徳・学活・総合の一覧の期間: 「(上で選んだ)月」をやめ、月にチェックがあるときだけ「チェックした月」を出す(`hrListRange='sel'`)。
-- 切り替えボタンは `STATS_SECTION_LABELS`(授業日数・学校行事・欠時数・増加時数・授業時数・道徳・学活・総合の一覧・曜日・時限別・給食)。
+- 切り替えボタンは `STATS_SECTION_LABELS`。**ボタンと表はこの並びの順に出す**(`applySectionSwitch` が表を並べ直す。`renderStats` の中で作る順は関係ない)。今の順(ユーザー指定): 授業日数・給食・授業時数・学校行事・欠時数・増加時数・道徳・学活・総合の一覧・曜日・時限別。
