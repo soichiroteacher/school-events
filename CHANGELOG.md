@@ -2,6 +2,7 @@
 
 先生向けの細かな更新履歴は、アプリ内の「使い方 / マニュアル」→「更新履歴」にもあります。変更の経緯は TODO.md に詳しく残しています。
 
+- 2026-12-09 「給食」と「時数・集計」を1つのタブ「教育課程編成」に(`data-tab="stats"` のまま。`renderMealsPanel`)。月はチェックで複数(`statsSelMonths`、初めはなし)。授業日数の週数・教員のみの日数・授業時数の「欠」の列を削除。欠時数/増加時数を学年ごとに分け、あった日の一覧(`listAbsentExtraDays`)。必要時数との比較と内訳を「授業時数」に。給食のない日はたためる(`details`)
 - 2026-12-09 時数・集計タブと給食タブ: 表(.panel)を上のボタンで1つずつ出す(`applySectionSwitch`、localStorage `eventapp_statsSection`・`eventapp_mealsSection`)。月を選ぶ欄(`.section-head`)・ボタン(`.section-bar`)・表の見出しを上に固定(`--topbar-h`・`--sechead-h`・`--secbar-h`)
 - 2026-12-09 予定入力の「●」の大きさ: `updatePeriodCellClass` で `period-special` も付け直す(入れた直後は大きく、描き直すと小さくなっていた)。打っている途中(input)からそろえる
 - 2026-12-09 月間予定表 Excel: 空の文字のマスは `<c r s/>`(本当の空欄。COUNTA 対策、`buildSheetXml`)。「1つのシートに縦に並べる」(`exportStackedMonthsXlsx`。月の間を1行あけ、月ごとに改ページ、メモなしなら1か月1ページ)

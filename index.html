@@ -107,8 +107,8 @@
   .section-bar button{font-size:14px;padding:6px 12px;border-radius:16px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;font-family:inherit;}
   .section-bar button.active{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700;}
   /* 長い表の見出し(1行目)も、上の帯の下に固定する */
-  #statsWrap table.stats-table thead th, #mealsWrap table.stats-table thead th{position:sticky;top:calc(var(--topbar-h,96px) + var(--sechead-h,44px) + var(--secbar-h,50px));z-index:5;}
-  @media print{ .section-head,.section-bar,#statsWrap table.stats-table thead th,#mealsWrap table.stats-table thead th{position:static;} .section-bar{display:none;} }
+  #statsWrap table.stats-table thead th{position:sticky;top:calc(var(--topbar-h,96px) + var(--sechead-h,44px) + var(--secbar-h,50px));z-index:5;}
+  @media print{ .section-head,.section-bar,#statsWrap table.stats-table thead th{position:static;} .section-bar{display:none;} }
   .aud-switch{display:inline-flex;border:1px solid var(--accent);border-radius:6px;overflow:hidden;}
   .aud-switch button{border:none;border-radius:0;background:#fff;color:var(--accent);padding:5px 16px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;margin:0;}
   .aud-switch button + button{border-left:1px solid var(--accent);}
@@ -411,6 +411,15 @@
   table.stats-table .stats-sum{font-weight:700;background:#eef4f3;}
   table.stats-table .stats-gap{border:none;background:transparent;min-width:14px;padding:0;}
   table.stats-table td.stats-short{color:#b3261e;font-weight:600;}
+  /* 教育課程編成タブ(2026-12-09): 月のチェック、表の中の区切りの行、たためる一覧 */
+  .stats-month-checks{display:flex;flex-wrap:wrap;gap:4px;}
+  .stats-month-checks label{display:flex;align-items:center;gap:2px;font-size:13px;padding:2px 7px;border:1px solid var(--line);border-radius:12px;cursor:pointer;background:#fff;}
+  .stats-month-checks label.on{background:var(--accent-soft);border-color:var(--accent);font-weight:700;}
+  tr.stats-group td{background:#eef2f1;font-weight:700;text-align:left;}
+  td.stats-sub{padding-left:22px !important;}
+  details.stats-fold{margin-top:12px;border:1px solid var(--line);border-radius:6px;padding:6px 10px;}
+  details.stats-fold > summary{cursor:pointer;font-weight:700;font-size:15px;padding:4px 0;}
+  h3.stats-sub-title{font-size:14px;margin:14px 0 6px;}
   .stats-grade-title{font-size:13px;color:var(--accent);margin:10px 0 4px;}
   table.meal-list-table td:nth-child(3), table.meal-list-table td:nth-child(4){text-align:left;white-space:normal;}
   table.meal-list-table td:last-child{text-align:left;white-space:nowrap;}
@@ -463,8 +472,7 @@
   <button class="tab active" data-tab="schedule">予定入力</button>
   <button class="tab" data-tab="preview-monthly">月間予定表</button>
   <button class="tab" data-tab="preview-annual">年間予定表</button>
-  <button class="tab" data-tab="meals">給食</button>
-  <button class="tab" data-tab="stats">時数・集計</button>
+  <button class="tab" data-tab="stats">教育課程編成</button>
   <button class="tab" data-tab="actuals">実績</button>
   <button class="tab" data-tab="settings">設定(学校名・祝休日)</button>
 </nav>
@@ -574,26 +582,14 @@
   </div>
 </main>
 
-<main class="narrow" id="mainMeals" style="display:none;">
-  <div class="panel" style="padding:12px;">
-    <div class="month-head section-head">
-      <span style="font-size:13px;color:var(--ink-soft);">年度: <strong id="mealsFyDisplay">-</strong>(設定タブで変更)</span>
-      <div class="spacer"></div>
-      <span style="font-size:12px;color:var(--ink-soft);">給食欄の入力内容から自動集計します</span>
-    </div>
-    <div class="section-bar" id="mealsSectionBar" role="tablist" aria-label="見る表"></div>
-    <div id="mealsWrap"></div>
-  </div>
-</main>
-
 <main class="narrow" id="mainStats" style="display:none;">
   <div class="panel" style="padding:12px;">
     <div class="month-head section-head">
       <span style="font-size:13px;color:var(--ink-soft);">年度: <strong id="statsFyDisplay">-</strong>(設定タブで変更)</span>
-      <label style="font-size:13px;color:var(--ink-soft);margin-left:8px;">集計する月</label>
-      <select id="statsMonthSelect"></select>
-      <div class="spacer"></div>
-      <span style="font-size:12px;color:var(--ink-soft);">授業(①〜⑥時限)の入力内容から自動集計します</span>
+      <span style="font-size:13px;color:var(--ink-soft);margin-left:8px;">月ごとにも見る:</span>
+      <span id="statsMonthChecks" class="stats-month-checks"></span>
+      <button type="button" class="ghost tiny" id="statsMonthsAll">すべての月</button>
+      <button type="button" class="ghost tiny" id="statsMonthsNone">月を出さない</button>
     </div>
     <div class="section-bar" id="statsSectionBar" role="tablist" aria-label="見る表"></div>
     <div id="statsWrap"></div>
@@ -1053,7 +1049,7 @@
 // 同じ日に複数回更新した場合に見分けがつくよう、時刻まで含める。
 // 画面右上のバッジに表示するほか、保存時にデータファイルのmetaにも書き込まれるため、
 // 「このファイルはいつの時点のアプリで保存されたか」も後から確認できる。
-const APP_VERSION = '2026-12-09 18:30';
+const APP_VERSION = '2026-12-09 21:00';
 
 const DOW = ['日','月','火','水','木','金','土'];
 
@@ -1063,7 +1059,6 @@ const DOW = ['日','月','火','水','木','金','土'];
 // 以前は編集パスワード(初期値0000)があったが、共通ルールで「編集にパスワードは付けない」ことになり、
 // 2026-11-16 になくした(だれが編集したかは名前と「編集の記録」で分かる。パスワードを忘れて編集できなくなるのを防ぐ)。
 let editUnlocked = false;
-let mealListExpanded = false; // 「給食のない日 一覧」を全件表示中かどうか(時数・集計タブの再描画をまたいで保持)
 
 
 function defaultPresets(){
@@ -2881,7 +2876,6 @@ function showView(view){
   document.getElementById('mainPreviewFamily').style.display = view==='preview-family' ? '' : 'none';
   document.getElementById('mainPreviewAnnualTeacher').style.display = view==='preview-annual-teacher' ? '' : 'none';
   document.getElementById('mainPreviewAnnualFamily').style.display = view==='preview-annual-family' ? '' : 'none';
-  document.getElementById('mainMeals').style.display = view==='meals' ? '' : 'none';
   document.getElementById('mainStats').style.display = view==='stats' ? '' : 'none';
   document.getElementById('mainActuals').style.display = view==='actuals' ? '' : 'none';
   document.getElementById('mainSettings').style.display = view==='settings' ? '' : 'none';
@@ -2894,7 +2888,6 @@ function showView(view){
   if(view==='preview-family') renderFamilyPreview();
   if(view==='preview-annual-teacher') renderAnnualPreview('teacher');
   if(view==='preview-annual-family') renderAnnualPreview('family');
-  if(view==='meals') renderMealsTab();
   if(view==='stats') renderStats();
   if(view==='actuals') renderActualsTab();
 }
@@ -3096,7 +3089,6 @@ function populateMonthSelect(){
   populateMonthSelectFor('monthSelect');
   populateMonthSelectFor('pvMonthSelect');
   populateMonthSelectFor('pvFamilyMonthSelect');
-  populateMonthSelectFor('statsMonthSelect');
   populateMonthSelectFor('actualsMonthSelect');
 }
 function populateMonthSelectFor(selId){
@@ -3551,7 +3543,9 @@ document.querySelectorAll('.annual-opts input[type=checkbox]').forEach(cb=>{
     renderAnnualPreview(audience);
   });
 });
-document.getElementById('statsMonthSelect').addEventListener('change', renderStats);
+// 月のチェック(2026-12-09)。初めは月を出さない(学期と年間計だけ)。チェックした月を列に足す
+document.getElementById('statsMonthsAll').addEventListener('click', ()=>{ statsSelMonths = fiscalMonthList(state.meta.fiscalYear).map(m=>`${m.year}-${m.month}`); renderStats(); });
+document.getElementById('statsMonthsNone').addEventListener('click', ()=>{ statsSelMonths = []; renderStats(); });
 
 //////////////////////// 月間予定表プレビュー(教員用) ////////////////////////
 // 元のExcel「4月職」シートの並びに合わせた読み取り専用プレビュー。
@@ -5004,10 +4998,9 @@ document.getElementById('actRedoBtn').addEventListener('click', actRedo);
 // 月を選ぶ欄とボタンの帯は、画面の上に固定する(.section-head。CSS の position:sticky)。見ていた表はブラウザに覚える。
 // ボタンの文字は、表の見出し(h2)の頭の言葉で決める。見出しを変えたら、ここも合わせる(合わないときは見出しそのものが出る)。
 const STATS_SECTION_LABELS = [
-  ['授業日数', '授業日数・週数'], ['学校行事', '学校行事'], ['欠時数', '欠時数・増加時数'], ['必要時数', '必要時数との比較'],
-  ['授業時数の内訳', '授業時数の内訳'], ['道徳・学活・総合', '道徳・学活・総合の一覧'], ['曜日・時限', '曜日・時限別']
+  ['授業日数', '授業日数'], ['学校行事', '学校行事'], ['欠時数', '欠時数・増加時数'], ['授業時数', '授業時数'],
+  ['道徳・学活・総合', '道徳・学活・総合の一覧'], ['曜日・時限', '曜日・時限別'], ['給食', '給食']
 ];
-const MEALS_SECTION_LABELS = [ ['給食実施日数', '給食実施日数'], ['年間給食喫食数', '年間喫食数'], ['給食のない日', '給食のない日'] ];
 function applySectionSwitch(wrap, barId, storeKey, labels){
   const bar = document.getElementById(barId);
   const panels = [...wrap.children].filter(el=>el.classList.contains('panel'));
@@ -5028,71 +5021,45 @@ function applySectionSwitch(wrap, barId, storeKey, labels){
     window.scrollTo(0, 0); // 表を変えたら、表の頭から見えるように
   }));
 }
-function renderMealsTab(){
-  const wrap = document.getElementById('mealsWrap');
-  if(!wrap) return;
-  document.getElementById('mealsFyDisplay').textContent = state.meta.fiscalYear;
-
-  const monthList = fiscalMonthList(state.meta.fiscalYear);
-  const monthCols = monthList.map(({year,month})=>({label:`${month}月`, s:computeStatsForRange([{year,month}])}));
-  const term1Stats = computeStatsForRange(getTermMonths(1));
-  const term2Stats = computeStatsForRange(getTermMonths(2));
-  const term3Stats = computeStatsForRange(getTermMonths(3));
-  const yearStats = computeStatsForRange(monthList);
-  const cols = [
-    ...monthCols,
-    {label:'1学期', s:term1Stats, total:true},
-    {label:'2学期', s:term2Stats, total:true},
-    {label:'3学期', s:term3Stats, total:true},
-    {label:'年間計', s:yearStats, total:true}
-  ];
-
+// 給食(2026-12-09: 給食タブを教育課程編成タブに合わせ、3つの表を1つにまとめた。給食のない日の一覧はたためる)
+let mealListOpen = false; // 「給食のない日」の一覧を開いているか(描き直しても保つ)
+function renderMealsPanel(cols){
   // 特別支援学級が有効な場合は5組(学級名は設定で変更可)も対象に含める
   const grades = activeGrades();
   const gradeLabel = g => g<=3 ? `${g}年` : (state.meta.supportClassName||'5組');
-
-  let html = '';
-
-  // 給食実施日数(4月〜3月の月ごと、および学期ごとの給食実施日数のみをまとめる。2026-09-10、ユーザー指定によりシンプル化)
-  html += '<div class="panel"><h2>給食実施日数</h2><table class="stats-table"><thead><tr><th></th>'+cols.map(c=>`<th>${c.label}</th>`).join('')+'</tr></thead><tbody>';
+  let html = '<div class="panel"><h2>給食</h2>';
+  html += '<h3 class="stats-sub-title" style="margin-top:0;">給食実施日数</h3><table class="stats-table"><thead><tr><th></th>'+cols.map(c=>`<th>${c.label}</th>`).join('')+'</tr></thead><tbody>';
   grades.forEach(g=>{
     html += `<tr><td>${gradeLabel(g)}</td>`+cols.map(c=>`<td${c.total?' class="stats-total"':''}>${c.s.lunchOn[g]}</td>`).join('')+'</tr>';
   });
-  html += '</tbody></table><small class="hint">1学期=4〜7月、2学期=8〜12月、3学期=1〜3月が既定です(「設定」タブで変更可)。</small></div>';
-
-  // 年間給食喫食数・給食のない日一覧
+  html += '</tbody></table>';
   const mealSummary = computeAnnualMealSummary();
-  html += '<div class="panel"><h2>年間給食喫食数</h2><table class="stats-table"><thead><tr><th></th>'+grades.map(g=>`<th>${gradeLabel(g)}</th>`).join('')+'</tr></thead><tbody>';
+  html += '<h3 class="stats-sub-title">年間の喫食数</h3><table class="stats-table"><thead><tr><th></th>'+grades.map(g=>`<th>${gradeLabel(g)}</th>`).join('')+'</tr></thead><tbody>';
   html += `<tr><td>喫食数(給食○＋下の一覧でチェックした例外を含む)</td>`+grades.map(g=>`<td>${mealSummary.effMealCount[g]}</td>`).join('')+`</tr>`;
   html += `<tr><td>給食のない日数(登校日のうち)</td>`+grades.map(g=>`<td>${mealSummary.schoolDays[g]-mealSummary.effMealCount[g]}</td>`).join('')+`</tr>`;
-  html += '</tbody></table><small class="hint">土日祝など、そもそも登校日でない日は集計に含めません。</small></div>';
-
-  const MEAL_LIST_PREVIEW_COUNT = 20;
-  html += `<div class="panel"><h2>給食のない日 一覧(年間) <span class="hint" style="font-weight:normal;">(${mealSummary.noLunchDays.length}件)</span></h2>`;
+  html += '</tbody></table><small class="hint">1学期=4〜7月、2学期=8〜12月、3学期=1〜3月が既定です(「設定」タブで変更可)。土日祝など、そもそも登校日でない日は数えません。</small>';
+  html += `<details class="stats-fold" id="mealListFold"${mealListOpen?' open':''}><summary>給食のない日の一覧(年間・${mealSummary.noLunchDays.length}件)</summary>`;
   if(mealSummary.noLunchDays.length===0){
     html += '<p class="preview-empty">該当する日はありません。</p>';
   } else {
-    const showAll = mealListExpanded || mealSummary.noLunchDays.length<=MEAL_LIST_PREVIEW_COUNT;
     html += '<table class="stats-table meal-list-table"><thead><tr><th>日付</th><th>曜</th><th>学年</th><th>行事等</th><th>宿泊行事等(給食扱いにする)</th></tr></thead><tbody>';
-    mealSummary.noLunchDays.forEach((item,idx)=>{
+    mealSummary.noLunchDays.forEach(item=>{
       const gradeLabelStr = item.grades.map(g=>gradeLabel(g)).join('・');
       const cbs = item.grades.map(g=>{
         const checked = !!(state.mealCountOverrides[item.key] && state.mealCountOverrides[item.key]['g'+g]);
         return `<label class="meal-override-label"><input type="checkbox" class="meal-override-cb" data-key="${item.key}" data-grade="g${g}"${checked?' checked':''}>${gradeLabel(g)}</label>`;
       }).join(' ');
-      const rowHidden = (!showAll && idx>=MEAL_LIST_PREVIEW_COUNT) ? ' hidden' : '';
-      html += `<tr${rowHidden}><td>${item.month}/${item.d}</td><td>${DOW[item.dow]}</td><td>${gradeLabelStr}</td><td>${escapeHtml(item.reason)}</td><td>${cbs}</td></tr>`;
+      html += `<tr><td>${item.month}/${item.d}</td><td>${DOW[item.dow]}</td><td>${gradeLabelStr}</td><td>${escapeHtml(item.reason)}</td><td>${cbs}</td></tr>`;
     });
     html += '</tbody></table>';
-    if(mealSummary.noLunchDays.length>MEAL_LIST_PREVIEW_COUNT){
-      html += `<button type="button" class="ghost tiny" id="btnToggleMealList">${showAll ? '先頭' + MEAL_LIST_PREVIEW_COUNT + '件だけ表示' : `すべて表示(${mealSummary.noLunchDays.length}件)`}</button>`;
-    }
   }
   html += '<small class="hint">修学旅行など宿泊を伴う行事で、給食(学校給食)は提供されないが食事はしている日は、該当する学年にチェックを入れると「給食のない日」から除外され、上の喫食数に加算されます。</small>';
-  html += '</div>';
-
-  wrap.innerHTML = html;
-  applySectionSwitch(wrap, 'mealsSectionBar', 'eventapp_mealsSection', MEALS_SECTION_LABELS); // 表を1つずつ出す(2026-12-09)
+  html += '</details></div>';
+  return html;
+}
+function attachMealsPanelHandlers(wrap){
+  const fold = wrap.querySelector('#mealListFold');
+  if(fold) fold.addEventListener('toggle', ()=>{ mealListOpen = fold.open; });
   wrap.querySelectorAll('.meal-override-cb').forEach(cb=>{
     cb.disabled = !editUnlocked;
     cb.addEventListener('change', (e)=>{
@@ -5103,16 +5070,9 @@ function renderMealsTab(){
       else delete state.mealCountOverrides[key][g];
       if(Object.keys(state.mealCountOverrides[key]).length===0) delete state.mealCountOverrides[key];
       markDirty();
-      renderMealsTab();
+      renderStats();
     });
   });
-  const btnToggleMealList = document.getElementById('btnToggleMealList');
-  if(btnToggleMealList){
-    btnToggleMealList.addEventListener('click', ()=>{
-      mealListExpanded = !mealListExpanded;
-      renderMealsTab();
-    });
-  }
 }
 
 // 学年ごとの授業日数と授業週数。授業週数は2通り:
@@ -5137,38 +5097,31 @@ function computeTeachingDaysWeeks(g){
   });
   return {days, weeks};
 }
-function renderTeachingDaysWeeksPanel(){
-  const months = fiscalMonthList(state.meta.fiscalYear);
-  const groups = [
-    ...months.map(m=>({label:`${m.month}月`, list:[m]})),
-    {label:'1学期', list:getTermMonths(1), total:true},
-    {label:'2学期', list:getTermMonths(2), total:true},
-    {label:'3学期', list:getTermMonths(3), total:true},
-    {label:'年間計', list:months, total:true}
-  ];
+function renderTeachingDaysPanel(cols){
+  // 2026-12-09: ユーザー「授業日数は二種類の週数を削除(見づらく、あまり使わなそう)」。授業日数だけを出す
+  // (週数の数え方 computeTeachingDaysWeeks の weeks は残してある。使うときはここに行を足す)
   const sum = (obj, list) => list.reduce((a,m)=>a+(obj[`${m.year}-${m.month}`]||0), 0);
-  let html = '<div class="panel"><h2>授業日数・授業週数</h2><div class="hscroll" style="overflow-x:auto;"><table class="stats-table"><thead><tr><th></th>'+groups.map(c=>`<th>${c.label}</th>`).join('')+'</tr></thead><tbody>';
+  let html = '<div class="panel"><h2>授業日数</h2><table class="stats-table"><thead><tr><th></th>'+cols.map(c=>`<th>${c.label}</th>`).join('')+'</tr></thead><tbody>';
   [1,2,3].forEach(g=>{
-    const {days, weeks} = computeTeachingDaysWeeks(g);
-    const td = (v, c) => `<td${c.total?' class="stats-total"':''}>${v}</td>`;
-    html += `<tr><td>${g}年　授業日数</td>`+groups.map(c=>td(sum(days,c.list), c)).join('')+'</tr>';
-    html += `<tr><td>${g}年　授業週数(登校日のある週)</td>`+groups.map(c=>td(sum(weeks,c.list), c)).join('')+'</tr>';
-    html += `<tr><td>${g}年　授業週数(日数÷5)</td>`+groups.map(c=>td((Math.round(sum(days,c.list)/5*10)/10).toFixed(1), c)).join('')+'</tr>';
+    const {days} = computeTeachingDaysWeeks(g);
+    html += `<tr><td>${g}年</td>`+cols.map(c=>`<td${c.total?' class="stats-total"':''}>${sum(days,c.list)}</td>`).join('')+'</tr>';
   });
-  html += '</tbody></table></div>';
-  html += '<small class="hint">授業日数は各学年の登校日の日数です。「登校日のある週」は月〜日を1週とし、登校日が1日でもあれば(祝日などで日数が少ない週も)1週と数えます。月をまたぐ週は、その週の最初の登校日がある月・学期に数えます。「日数÷5」は授業日数を週5日で換算した値で、標準授業時数の「年間35週」と比べる目安になります。</small></div>';
+  html += '</tbody></table>';
+  html += '<small class="hint">授業日数は、各学年の登校日の日数です。</small></div>';
   return html;
 }
 // 道徳・学活・総合の一覧(2026-10-26 追加)。
 // 学年を選ぶと、①〜⑥に「道」「学」「総」が入っている日を1行ずつ並べ、何時間目かと、その日の行事(教員用すべて)を出す。
 // 道徳・学活・総合の授業の中身を、行事(事前指導・振り返りなど)と照らし合わせて計画・確認するため。
 let hrListGrade = 1;       // 表示する学年
-let hrListRange = 'year';  // 期間: 'year'(年間)|'t1'|'t2'|'t3'(学期)|'month'(上で選んでいる月)
+let hrListRange = 'year';  // 期間: 'year'(年間)|'t1'|'t2'|'t3'(学期)|'sel'(上でチェックした月)
 const HR_LIST_CODES = [ ['道','道徳'], ['学','学活'], ['総','総合'] ];
-function renderHomeroomListPanel(year, month){
+function renderHomeroomListPanel(selList){
   const g = hrListGrade;
-  const ranges = [ ['year','年間'], ['t1','1学期'], ['t2','2学期'], ['t3','3学期'], ['month', month+'月'] ];
-  const monthList = hrListRange==='month' ? [{year,month}]
+  const ranges = [ ['year','年間'], ['t1','1学期'], ['t2','2学期'], ['t3','3学期'] ];
+  if(selList.length) ranges.push(['sel', 'チェックした月(' + selList.map(m=>m.month+'月').join('・') + ')']);
+  if(!ranges.some(([v])=>v===hrListRange)) hrListRange = 'year';
+  const monthList = hrListRange==='sel' ? selList
     : hrListRange==='t1' ? getTermMonths(1) : hrListRange==='t2' ? getTermMonths(2) : hrListRange==='t3' ? getTermMonths(3)
     : fiscalMonthList(state.meta.fiscalYear);
   const wd = ['日','月','火','水','木','金','土'];
@@ -5212,45 +5165,75 @@ const LESSON_EXCLUDE_CODES = ['行','欠'];
 function lessonHoursTotal(tally){
   return Object.keys(tally||{}).filter(k=>!LESSON_EXCLUDE_CODES.includes(k)).reduce((a,k)=>a+(tally[k]||0),0);
 }
+// 教育課程編成タブで、学期・年間計のほかに列に出す月("YYYY-M")。初めは出さない(2026-12-09。ユーザー「デフォルトはなしにして」)
+let statsSelMonths = [];
+function renderStatsMonthChecks(){
+  const box = document.getElementById('statsMonthChecks');
+  if(!box) return;
+  const months = fiscalMonthList(state.meta.fiscalYear);
+  box.innerHTML = months.map(m=>{ const k = `${m.year}-${m.month}`, on = statsSelMonths.includes(k);
+    return `<label class="${on?'on':''}"><input type="checkbox" data-m="${k}"${on?' checked':''}>${m.month}月</label>`; }).join('');
+  box.querySelectorAll('input').forEach(cb=> cb.addEventListener('change', ()=>{
+    const k = cb.dataset.m;
+    statsSelMonths = cb.checked ? [...statsSelMonths, k] : statsSelMonths.filter(x=>x!==k);
+    renderStats();
+  }));
+}
+// 欠時・増加のあった日の一覧(2026-12-09)。数え方は computeStatsForRange と同じ(欠=「欠」、増加=isExtraPeriod)
+function listAbsentExtraDays(monthList){
+  const rows = [];
+  monthList.forEach(({year:y, month:m})=>{
+    for(let d=1; d<=daysInMonth(y,m); d++){
+      const key = dkey(y,m,d);
+      if(!state.days[key]) continue;
+      const rec = migrateDayRecord(state.days[key]);
+      const dow = new Date(y,m-1,d).getDay();
+      [1,2,3].forEach(g=>{
+        const arr = rec.periods['g'+g] || [];
+        const absent = [], extra = [];
+        arr.forEach((v,idx)=>{
+          if(v==='欠') absent.push(idx);
+          else if(isExtraPeriod(dow, idx, v)) extra.push({idx, v:String(v).trim()});
+        });
+        if(absent.length || extra.length) rows.push({y, m, d, dow, g, absent, extra, rec});
+      });
+    }
+  });
+  return rows;
+}
 function renderStats(){
   const wrap = document.getElementById('statsWrap');
   if(!wrap) return;
   document.getElementById('statsFyDisplay').textContent = state.meta.fiscalYear;
-  const sel = document.getElementById('statsMonthSelect');
-  const [yStr,mStr] = (sel.value||'').split('-');
-  const year = Number(yStr), month = Number(mStr);
-  if(!year){ wrap.innerHTML = '<p class="preview-empty">月を選択してください。</p>'; return; }
-
-  const monthStats = computeStatsForRange([{year,month}]);
-  const term1Stats = computeStatsForRange(getTermMonths(1));
-  const term2Stats = computeStatsForRange(getTermMonths(2));
-  const term3Stats = computeStatsForRange(getTermMonths(3));
-  const yearStats = computeStatsForRange(fiscalMonthList(state.meta.fiscalYear));
+  renderStatsMonthChecks();
+  const allMonths = fiscalMonthList(state.meta.fiscalYear);
+  const selList = allMonths.filter(m=>statsSelMonths.includes(`${m.year}-${m.month}`));
+  // 列: チェックした月 → 1学期 → 2学期 → 3学期 → 年間計
   const cols = [
-    {label:`${month}月`, s:monthStats},
-    {label:'1学期', s:term1Stats},
-    {label:'2学期', s:term2Stats},
-    {label:'3学期', s:term3Stats},
-    {label:'年間計', s:yearStats, total:true}
+    ...selList.map(m=>({label:`${m.month}月`, list:[m]})),
+    {label:'1学期', list:getTermMonths(1)},
+    {label:'2学期', list:getTermMonths(2)},
+    {label:'3学期', list:getTermMonths(3)},
+    {label:'年間計', list:allMonths, total:true}
   ];
+  cols.forEach(c=>{ c.s = computeStatsForRange(c.list); });
+  const tdv = (v, c) => `<td${c.total?' class="stats-total"':''}>${v}</td>`;
+  const head = '<thead><tr><th></th>'+cols.map(c=>`<th>${c.label}</th>`).join('')+'</tr></thead>';
 
   let html = '';
-  html += renderTeachingDaysWeeksPanel();
+  html += renderTeachingDaysPanel(cols);
 
-  // 学校行事の回数(「行事のある日数」は、授業枠(①〜⑥)に入力された「行」の合計時数として集計する。
-  // 授業枠に記録されない行事の時数は、下の自由記述欄に手入力して年間計に合算できる)
+  // 学校行事(授業枠(①〜⑥)の「行」を学年ごとに数える。授業枠に記録されない行事の時数は、下の自由記述欄に手入力して年間計に合算できる)
+  // 2026-12-09: 「教員のみの内容がある日数」は消した(ユーザー指示)
   const eventHourEntriesSum = state.eventHourEntries.reduce((s,e)=>s+(Number(e.hours)||0),0);
-  html += '<div class="panel"><h2>学校行事の回数</h2><table class="stats-table"><thead><tr><th></th>'+cols.map(c=>`<th>${c.label}</th>`).join('')+'</tr></thead><tbody>';
-  // 学年ごとに出す(2026-12-09。ユーザー: 「学校行事の、カウントを学年ごとに出す」)
+  html += '<div class="panel"><h2>学校行事</h2><table class="stats-table">'+head+'<tbody>';
   [1,2,3].forEach(g=>{
-    html += `<tr><td>${g}年　行事による時数(授業枠の「行」)</td>`+cols.map(c=>`<td${c.total?' class="stats-total"':''}>${c.s.periodTally[g]['行']||0}</td>`).join('')+'</tr>';
+    html += `<tr><td>${g}年　行事による時数(授業枠の「行」)</td>`+cols.map(c=>tdv(c.s.periodTally[g]['行']||0, c)).join('')+'</tr>';
   });
   html += '<tr class="stats-total"><td>3学年の合計'+(eventHourEntriesSum?'(年間計は＋自由記述分)':'')+'</td>'+cols.map(c=>{
     const autoHours = (c.s.periodTally[1]['行']||0)+(c.s.periodTally[2]['行']||0)+(c.s.periodTally[3]['行']||0);
-    const total = autoHours + (c.total ? eventHourEntriesSum : 0);
-    return `<td${c.total?' class="stats-total"':''}>${total}</td>`;
+    return tdv(autoHours + (c.total ? eventHourEntriesSum : 0), c);
   }).join('')+'</tr>';
-  html += '<tr><td>教員のみの内容がある日数</td>'+cols.map(c=>`<td${c.total?' class="stats-total"':''}>${c.s.teacherEventDays}</td>`).join('')+'</tr>';
   html += '</tbody></table>';
   html += '<p class="hint" style="margin:8px 0 6px;">授業枠(①〜⑥)に記録されない行事の時数は、下に名称と時数を自由入力すると年間計に合算されます。</p>';
   html += '<table class="stats-table event-hour-entries-table"><thead><tr><th>内容</th><th>時数</th><th></th></tr></thead><tbody>';
@@ -5262,23 +5245,52 @@ function renderStats(){
   html += '<button type="button" class="ghost tiny" id="btnAddEventHourEntry">＋ 項目を追加</button>';
   html += '</div>';
 
-  // 欠時数と増加時数(2026-12-03)
-  html += '<div class="panel"><h2>欠時数と増加時数</h2>';
+  // 欠時数・増加時数(2026-12-09: 欠時数の中に1〜3年、増加時数の中に1〜3年。あった日の一覧も出す)
+  html += '<div class="panel"><h2>欠時数・増加時数</h2>';
   html += '<p style="font-size:12.5px;color:var(--ink-soft);margin-top:0;">欠時数は、予定入力の授業のマスに「欠」と入れた数です。増加時数は、設定タブの「基本の時間割」で空欄のコマ(ふだん授業がないコマ)に授業を入れた数です(予定入力で色が付いているマス。土曜日・日曜日は数えません)。</p>';
-  html += '<table class="stats-table"><thead><tr><th></th>'+cols.map(c=>`<th>${c.label}</th>`).join('')+'</tr></thead><tbody>';
-  [1,2,3].forEach(g=>{
-    html += `<tr><td>${g}年　欠時数</td>`+cols.map(c=>`<td${c.total?' class="stats-total"':''}>${c.s.periodTally[g]['欠']||0}</td>`).join('')+'</tr>';
-    html += `<tr><td>${g}年　増加時数</td>`+cols.map(c=>`<td${c.total?' class="stats-total"':''}>${c.s.extraCount[g]||0}</td>`).join('')+'</tr>';
-  });
-  html += '</tbody></table></div>';
+  html += '<table class="stats-table">'+head+'<tbody>';
+  html += `<tr class="stats-group"><td colspan="${cols.length+1}">欠時数</td></tr>`;
+  [1,2,3].forEach(g=>{ html += `<tr><td class="stats-sub">${g}年</td>`+cols.map(c=>tdv(c.s.periodTally[g]['欠']||0, c)).join('')+'</tr>'; });
+  html += `<tr class="stats-group"><td colspan="${cols.length+1}">増加時数</td></tr>`;
+  [1,2,3].forEach(g=>{ html += `<tr><td class="stats-sub">${g}年</td>`+cols.map(c=>tdv(c.s.extraCount[g]||0, c)).join('')+'</tr>'; });
+  html += '</tbody></table>';
+  const aeList = selList.length ? selList : allMonths;
+  const aeRows = listAbsentExtraDays(aeList);
+  html += `<h3 class="stats-sub-title">欠時・増加のあった日(${selList.length ? 'チェックした月' : '年間'}・${aeRows.length}件)</h3>`;
+  if(!aeRows.length) html += '<p class="preview-empty">欠時・増加のあった日はありません。</p>';
+  else {
+    const mk = i=>'①②③④⑤⑥'[i];
+    html += '<table class="stats-table"><thead><tr><th>日付</th><th>学年</th><th>欠時(時限)</th><th>増加(時限と、入れたもの)</th><th>その日の行事</th></tr></thead><tbody>';
+    aeRows.forEach(x=>{
+      const parts = buildAnnualEventParts(x.rec, {includeMonthly:true, includeTeacherOnly:true, includeMeeting:false, keepPeriods:true}, getDayStatus(x.y,x.m,x.d), 'teacher');
+      html += `<tr><td style="white-space:nowrap;">${x.m}/${x.d}(${DOW[x.dow]})</td><td>${x.g}年</td>`
+        + `<td>${x.absent.map(mk).join('')}</td>`
+        + `<td style="text-align:left;">${x.extra.map(e=>`${mk(e.idx)} ${escapeHtml(e.v)}`).join('、')}</td>`
+        + `<td style="text-align:left;">${parts.map(p=>escapeHtml(p.text)).join('<br>')}</td></tr>`;
+    });
+    html += '</tbody></table>';
+  }
+  html += '<small class="hint">上で月にチェックを入れると、その月だけの一覧になります。</small></div>';
 
-  // 必要時数との比較(2026-12-09。ユーザーと決めた数え方)
-  //   道徳=「道」、総合=「総」、学活(特別活動)=「学」はそのまま比べる。
-  //   教科=授業時数の合計(「行」「欠」を除く)から「道」「総」「学」を除いたもの。必要時数の国語〜外国語の合計と比べる。
+  // 授業時数(2026-12-09: 「必要時数との比較」と「授業時数の内訳」を1つにした。「欠」は出さない)
+  //   内訳: 記号ごとのコマ数と合計(「行」「欠」は合計に入れない。「行」は右に分けて出す)
+  //   必要時数との比較: 道徳=「道」、総合=「総」、学活(特別活動)=「学」はそのまま。
+  //   教科=授業時数の合計から「道」「総」「学」を除いたものを、必要時数の国語〜外国語の合計と比べる。
   const SUBJECT_REQ = REQUIRED_HOURS_SUBJECTS.slice(0, REQUIRED_HOURS_SUBJECTS.indexOf('外国語')+1); // 国語〜外国語
-  html += '<div class="panel"><h2>必要時数との比較</h2>';
-  html += '<p style="font-size:12.5px;color:var(--ink-soft);margin-top:0;">道徳は「道」、総合は「総」、学活は「学」の数をそのまま比べます。教科は、授業時数の合計(「行」「欠」を除く)から「道」「総」「学」を除いた数を、必要時数の国語〜外国語の合計と比べます。必要時数は設定タブで変えられます。「あと」は、必要時数から年間計を引いた数です(マイナスは多い分)。</p>';
+  html += '<div class="panel"><h2>授業時数</h2>';
+  html += '<p style="font-size:12.5px;color:var(--ink-soft);margin-top:0;">内訳の「合計」は、①〜⑥に入れた記号のコマ数の合計です(「行」(行事)と「欠」は入れません。「行」は右に分けて出します)。必要時数との比較では、道徳は「道」、総合は「総」、学活は「学」の数をそのまま、教科は合計から「道」「総」「学」を除いた数を、必要時数の国語〜外国語の合計と比べます。「あと」は必要時数から年間計を引いた数です(足りないときは赤字。マイナスは多い分)。必要時数は設定タブで変えられます。</p>';
   [1,2,3].forEach(g=>{
+    let merged = {};
+    cols.forEach(c=>{ merged = Object.assign(merged, c.s.periodTally[g]); });
+    const allCodes = sortedCodes(merged).filter(c=>!LESSON_EXCLUDE_CODES.includes(c));
+    html += `<h3 class="stats-grade-title">${g}年</h3>`;
+    html += '<h3 class="stats-sub-title" style="margin-top:4px;">内訳(コマ数)</h3>';
+    html += `<table class="stats-table"><thead><tr><th></th>${allCodes.map(c=>`<th>${escapeHtml(c)}</th>`).join('')}<th class="stats-sum">合計</th><th class="stats-gap"></th><th>行</th></tr></thead><tbody>`;
+    cols.forEach(c=>{
+      const t = c.s.periodTally[g];
+      html += `<tr${c.total?' class="stats-total"':''}><td>${c.label}</td>${allCodes.map(code=>`<td>${t[code]||0}</td>`).join('')}<td class="stats-sum">${lessonHoursTotal(t)}</td><td class="stats-gap"></td><td>${t['行']||0}</td></tr>`;
+    });
+    html += '</tbody></table>';
     const req = state.requiredHours['g'+g] || {};
     const rows = [
       ['道徳', c=>c.s.periodTally[g]['道']||0, Number(req['道徳'])||0],
@@ -5286,34 +5298,17 @@ function renderStats(){
       ['学活(特別活動)', c=>c.s.periodTally[g]['学']||0, Number(req['特別活動'])||0],
       ['教科(国語〜外国語)', c=>lessonHoursTotal(c.s.periodTally[g]) - ['道','総','学'].reduce((a,k)=>a+(c.s.periodTally[g][k]||0),0), SUBJECT_REQ.reduce((a,sub)=>a+(Number(req[sub])||0),0)]
     ];
-    html += `<h3 class="stats-grade-title">${g}年</h3><table class="stats-table"><thead><tr><th></th>${cols.map(c=>`<th>${c.label}</th>`).join('')}<th>必要時数</th><th>あと</th></tr></thead><tbody>`;
+    html += '<h3 class="stats-sub-title">必要時数との比較</h3>';
+    html += `<table class="stats-table"><thead><tr><th></th>${cols.map(c=>`<th>${c.label}</th>`).join('')}<th>必要時数</th><th>あと</th></tr></thead><tbody>`;
     rows.forEach(([label, fn, need])=>{
-      const yearV = fn(cols[cols.length-1]);
-      const rest = need - yearV;
-      html += `<tr><td>${label}</td>${cols.map(c=>`<td${c.total?' class="stats-total"':''}>${fn(c)}</td>`).join('')}<td>${need}</td><td class="${rest>0?'stats-short':''}">${rest}</td></tr>`;
+      const rest = need - fn(cols[cols.length-1]);
+      html += `<tr><td>${label}</td>${cols.map(c=>tdv(fn(c), c)).join('')}<td>${need}</td><td class="${rest>0?'stats-short':''}">${rest}</td></tr>`;
     });
     html += '</tbody></table>';
   });
   html += '</div>';
 
-  // 授業時数の内訳(コマ数)。2026-12-09: 「授業日課」→「授業時数」。合計を出し、「行」「欠」は合計に入れず、右に離して出す
-  html += '<div class="panel"><h2>授業時数の内訳(コマ数)</h2>';
-  [1,2,3].forEach(g=>{
-    let merged = {};
-    cols.forEach(c=>{ merged = Object.assign(merged, c.s.periodTally[g]); });
-    const allCodes = sortedCodes(merged).filter(c=>!LESSON_EXCLUDE_CODES.includes(c));
-    html += `<h3 class="stats-grade-title">${g}年</h3><table class="stats-table"><thead><tr><th></th>${allCodes.map(c=>`<th>${escapeHtml(c)}</th>`).join('')}<th class="stats-sum">合計</th><th class="stats-gap"></th>${LESSON_EXCLUDE_CODES.map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody>`;
-    cols.forEach(c=>{
-      const t = c.s.periodTally[g];
-      html += `<tr${c.total?' class="stats-total"':''}><td>${c.label}</td>${allCodes.map(code=>`<td>${t[code]||0}</td>`).join('')}<td class="stats-sum">${lessonHoursTotal(t)}</td><td class="stats-gap"></td>${LESSON_EXCLUDE_CODES.map(code=>`<td>${t[code]||0}</td>`).join('')}</tr>`;
-    });
-    html += '</tbody></table>';
-    if(allCodes.length===0 && !LESSON_EXCLUDE_CODES.some(code=>merged[code])) html += '<p class="preview-empty">まだ授業時数が入力されていません。</p>';
-  });
-  html += '<small class="hint">「1」〜「6」は時限の便宜番号での入力回数、「総」「道」「学」「音」「弁」「●」などはその記号が入力された回数です。「合計」は、これらを足した授業時数です。「行」(行事)と「欠」は合計に入れず、右に分けて出しています。</small>';
-  html += '</div>';
-
-  html += renderHomeroomListPanel(year, month);
+  html += renderHomeroomListPanel(selList);
 
   // 曜日・時限別の実施回数(カット把握用): 「月①」が月/学期/年間で何回実施されたかを、
   // その曜日の登校日数と並べて確認できるようにする。差があれば行事等でその時限がカットされたことがわかる。
@@ -5336,8 +5331,11 @@ function renderStats(){
   });
   html += '</div>';
 
+  html += renderMealsPanel(cols);
+
   wrap.innerHTML = html;
-  applySectionSwitch(wrap, 'statsSectionBar', 'eventapp_statsSection', STATS_SECTION_LABELS); // 表を1つずつ出す(2026-12-09)
+  applySectionSwitch(wrap, 'statsSectionBar', 'eventapp_statsSection', STATS_SECTION_LABELS); // 表を1つずつ出す
+  attachMealsPanelHandlers(wrap);
   wrap.querySelectorAll('.event-hour-label').forEach(inp=>{
     inp.disabled = !editUnlocked;
     inp.addEventListener('change', (e)=>{
@@ -6125,6 +6123,7 @@ document.getElementById('btnHolidayOvrSave').addEventListener('click', ()=>{
 document.getElementById('helpBody').innerHTML = `
   <h4>更新履歴</h4>
   <ul class="changelog">
+    <li><strong>2026-12-09</strong>: 「給食」タブと「時数・集計」タブを1つにし、「教育課程編成」タブにしました。初めは学期と年間計だけを出し、月はチェックを入れた月だけ列に足します(いくつでも)。授業日数の週数・学校行事の「教員のみの内容がある日数」・授業時数の「欠」の列はなくしました。欠時数・増加時数は学年ごとに分け、あった日の一覧(増加は何を入れたか)を出します。「必要時数との比較」と「授業時数の内訳」は「授業時数」にまとめました。給食の3つの表は1つにまとめ、給食のない日の一覧はたためるようにしました</li>
     <li><strong>2026-12-09</strong>: 時数・集計タブと給食タブの表を、上のボタンで1つずつ切り替えて見るようにしました。月を選ぶ欄・ボタン・表の見出しは、下の方を見ていても画面の上に残ります</li>
     <li><strong>2026-12-09</strong>: 時数・集計タブ: 学校行事の時数を学年ごとに出すようにしました。「授業日課の内訳」を「授業時数の内訳」にし、合計の列を足しました(「行」「欠」は合計に入れず、右に分けて出します)。「必要時数との比較」を足しました</li>
     <li><strong>2026-12-09</strong>: 月間予定表の Excel で、何も入っていないマスを本当の空欄にしました(COUNTA で数えられないように)。選んだ月を1つのシートに縦に並べて出す出し方を足しました</li>
@@ -6323,17 +6322,19 @@ document.getElementById('helpBody').innerHTML = `
   </ul>
   <p>「給食のない日 一覧」には、登校日なのに給食○になっていない日(体育祭・音楽祭などの行事や試験期間を含む)が日付順に並びます。修学旅行など宿泊を伴う行事で、学校給食は提供されないが食事はしている日については、一覧の該当学年にチェックを入れると「給食のない日」から除外され、上の「年間給食喫食数」に加算されます(この設定はデータファイルに保存されます)。</p>
 
-  <h4>時数・集計の確認</h4>
-  <p>「時数・集計」タブでは、入力した内容から次を自動集計して確認できます(いずれも1〜3年のみが対象です)。</p>
+  <h4>教育課程編成(日数・時数・給食の確認)</h4>
+  <p>「教育課程編成」タブでは、入力した内容から次を自動集計して確認できます(給食のほかは1〜3年が対象です)。教育課程の編成のときに使います。</p>
   <ul>
-    <li>授業日数・授業週数(4月〜3月の月ごと、学期ごと、年間計)。授業週数は、登校日が1日でもある週を1週と数えた値と、授業日数÷5で換算した値の2通りを表示します。月をまたぐ週は、その週の最初の登校日がある月・学期に数えます。</li>
-    <li>学校行事の回数(授業枠(①〜⑥)に入力された「行」の時数を学年ごとと3学年の合計で、教員のみの内容がある日数)。授業枠に記録されない行事の時数は、名称と時数を自由入力すると年間計に合算されます。</li>
-    <li>欠時数と増加時数(学年ごと)。欠時数は授業のマスに「欠」と入れた数、増加時数は、設定タブの「基本の時間割(曜日ごとのコマ)」で空欄のコマ(ふだん授業がないコマ)に授業を入れた数です。予定入力では、増加になるマスに明るい黄色が付きます。土曜日・日曜日の授業は増加時数に数えません。</li>
-    <li>必要時数との比較(学年ごと)。道徳は「道」、総合は「総」、学活は「学」の数をそのまま、教科は授業時数の合計から「道」「総」「学」を除いた数を、必要時数の国語〜外国語の合計と比べます。「あと」は必要時数から年間計を引いた数です。</li>
-    <li>授業時数の内訳(①〜⑥時限に入力した「道」「総」「学」「1」〜「6」などの記号ごとのコマ数と、その合計)。「行」と「欠」は合計に入れず、右に分けて出します。</li>
+    <li>表は、上に並んだボタン(「授業日数」「授業時数」「給食」など)で1つずつ切り替えて見ます。月のチェックとボタンは、下の方を見ていても画面の上に残ります。</li>
+    <li>初めは、1学期・2学期・3学期・年間計だけが出ます。月ごとの数も見たいときは、上の「月ごとにも見る」でその月にチェックを入れます(いくつでも選べます。「すべての月」「月を出さない」でまとめて変えられます)。</li>
+    <li>授業日数: 学年ごとの登校日の日数。</li>
+    <li>学校行事: 授業枠(①〜⑥)に入れた「行」の時数を、学年ごとと3学年の合計で。授業枠に記録されない行事の時数は、名称と時数を自由入力すると年間計に合算されます。</li>
+    <li>欠時数・増加時数: 欠時数(学年ごと)と増加時数(学年ごと)。欠時数は授業のマスに「欠」と入れた数、増加時数は、設定タブの「基本の時間割(曜日ごとのコマ)」で空欄のコマ(ふだん授業がないコマ)に授業を入れた数です(土曜日・日曜日は数えません)。下に、欠時・増加のあった日の一覧(日付・学年・何時間目か・増加は何を入れたか・その日の行事)が出ます。月にチェックを入れると、その月だけの一覧になります。</li>
+    <li>授業時数: 学年ごとに、記号ごとのコマ数と合計(「行」「欠」は合計に入れません。「行」は右に分けて出します)と、必要時数との比較。道徳は「道」、総合は「総」、学活は「学」の数をそのまま、教科は合計から「道」「総」「学」を除いた数を、必要時数の国語〜外国語の合計と比べます。「あと」は必要時数から年間計を引いた数です。</li>
+    <li>道徳・学活・総合の一覧、曜日・時限別の実施回数。</li>
+    <li>給食: 給食実施日数、年間の喫食数。給食のない日の一覧は、見出しを押すと開きます(宿泊行事などの日は、学年にチェックを入れると給食を食べた日として数えます)。</li>
   </ul>
   <p>基本の時間割は、設定タブで月〜金の①〜⑥に、ふだん入る記号(1〜6・道・総 など)を書いておきます。空欄にしたコマが「ふだん授業がないコマ」です。「登校日へまとめて入力」を開いたときの初めの形にも使います。授業増のマスの色は、設定タブの「表示の色」で変えられます。</p>
-  <p>選択した月の数値と、年度全体の累計を並べて表示します。表は、上に並んだボタン(「授業日数・週数」「必要時数との比較」など)で1つずつ切り替えて見ます。月を選ぶ欄とボタンは、下の方を見ていても画面の上に残ります。給食タブも同じです。</p>
 
   <h4>ファイルの保存</h4>
   <ol>
@@ -7157,7 +7158,6 @@ function refreshAll(){
   if(document.getElementById('mainPreviewFamily').style.display!=='none') renderFamilyPreview();
   if(document.getElementById('mainPreviewAnnualTeacher').style.display!=='none') renderAnnualPreview('teacher');
   if(document.getElementById('mainPreviewAnnualFamily').style.display!=='none') renderAnnualPreview('family');
-  if(document.getElementById('mainMeals').style.display!=='none') renderMealsTab();
   if(document.getElementById('mainStats').style.display!=='none') renderStats();
   if(document.getElementById('mainActuals').style.display!=='none') renderActualsTab();
 }
