@@ -365,7 +365,7 @@
   table.preview td.pv-center{text-align:center;}
   table.preview td.pv-vert{writing-mode:vertical-rl;text-orientation:upright;letter-spacing:1px;padding:4px 1px;}
   table.preview td.pv-absent{background:var(--absent-color);color:var(--absent-ink);}
-  table.preview td.pv-extra{background:var(--extra-color);font-weight:700;}
+  table.preview td.pv-extra{background:var(--extra-print-color, #BFBFBF);font-weight:700;}
   td.cell input.period-absent{background:var(--absent-color);color:var(--absent-ink);}
   td.cell input.period-extra{background:var(--extra-color);}
   tr.pv-holiday td{background:var(--holiday-color);}
@@ -698,7 +698,12 @@
       <div class="field-row">
         <label>授業増の色</label>
         <input type="color" id="setColorExtra" style="width:52px;height:32px;padding:2px;">
-        <small class="hint">予定入力で、下の「基本の時間割」にないコマに授業を入れたマスの色です(画面だけ。Excelには出ません)。</small>
+        <small class="hint">予定入力で、下の「基本の時間割」にないコマに授業を入れたマスの色です(予定入力の画面だけ)。</small>
+      </div>
+      <div class="field-row">
+        <label>授業増の色(Excel)</label>
+        <input type="color" id="setColorExtraPrint" style="width:52px;height:32px;padding:2px;">
+        <small class="hint">月間予定表(画面・Excel)で、授業増のコマに付ける色です(文字は太字になります)。初めは、白黒で印刷しても分かる灰色です。カラーで印刷するときは、好きな色に変えてください。</small>
       </div>
       <button type="button" id="btnResetColors" class="ghost tiny">既定の色に戻す</button>
     </div>
@@ -1072,7 +1077,7 @@
 // 同じ日に複数回更新した場合に見分けがつくよう、時刻まで含める。
 // 画面右上のバッジに表示するほか、保存時にデータファイルのmetaにも書き込まれるため、
 // 「このファイルはいつの時点のアプリで保存されたか」も後から確認できる。
-const APP_VERSION = '2026-12-10 07:15';
+const APP_VERSION = '2026-12-10 07:30';
 
 const DOW = ['日','月','火','水','木','金','土'];
 
@@ -1233,6 +1238,9 @@ function lightenHex(hex, ratio){
 const ABSENT_DEFAULT_COLOR = 'E6E6E6';
 // 基本の時間割にないコマに入った授業(授業増)のマスの色。明るい黄色(2026-12-03 ユーザー指定「明るめの色」)。設定タブで変えられる
 const EXTRA_DEFAULT_COLOR = 'FFE680';
+// 月間予定表(画面の確かめ・Excel)の増加時数のコマの色(2026-12-10 ユーザー「excel出力の授業増加の色も変えられるように。
+// デフォルトは、カラー印刷しない上で」)。白黒で印刷しても、土日祝の網掛け(D9D9D9)や「欠」(E6E6E6)より濃く見える灰色にした(太字も付く)
+const EXTRA_PRINT_DEFAULT_COLOR = 'BFBFBF';
 // 背景の色が明るければ黒っぽい文字、暗ければ白い文字にする(「欠」の色を薄くしたら白い文字が読めなくなったため)
 function inkForBg(hex){
   const n = parseInt(hex,16), rr = (n>>16)&255, gg = (n>>8)&255, bb = n&255;
@@ -1240,13 +1248,14 @@ function inkForBg(hex){
 }
 // state.colors の内容をCSS変数へ反映する。状態を読み込んだ時・設定タブで色を変えた時に呼ぶ。
 function applyColorSettings(){
-  const c = (state && state.colors) || { holiday:'D9D9D9', absent:ABSENT_DEFAULT_COLOR, extra:EXTRA_DEFAULT_COLOR };
+  const c = (state && state.colors) || { holiday:'D9D9D9', absent:ABSENT_DEFAULT_COLOR, extra:EXTRA_DEFAULT_COLOR, extraPrint:EXTRA_PRINT_DEFAULT_COLOR };
   const root = document.documentElement.style;
   root.setProperty('--holiday-color', '#'+c.holiday);
   root.setProperty('--nonschool-color', '#'+lightenHex(c.holiday, 0.6));
   root.setProperty('--absent-color', '#'+c.absent);
   root.setProperty('--absent-ink', inkForBg(c.absent));
   root.setProperty('--extra-color', '#'+(c.extra || EXTRA_DEFAULT_COLOR));
+  root.setProperty('--extra-print-color', '#'+(c.extraPrint || EXTRA_PRINT_DEFAULT_COLOR));
 }
 // 基本の時間割の初めの形(以前「登校日へまとめて入力」に書いてあった形と同じ)
 function defaultBasePeriods(){
@@ -1280,7 +1289,7 @@ function emptyState(){
     manualDayFlags:{},   // "YYYY-MM-DD" -> {mode:'holiday'|'schoolday', label:''}
     holidayOverrides:{}, // "YYYY-MM-DD" -> {type:'add'|'remove', label:''} 特別法による祝日移動等の例外を手動で追加・解除
     eventCandidates:[],  // 日程未定の行事等を一次保存しておく候補プール。{id, text, useCount}
-    colors:{ holiday:'D9D9D9', absent:ABSENT_DEFAULT_COLOR, extra:EXTRA_DEFAULT_COLOR }, // 土日祝の網掛け色・欠セルの色(6桁HEX、#なし)。設定タブで変更可
+    colors:{ holiday:'D9D9D9', absent:ABSENT_DEFAULT_COLOR, extra:EXTRA_DEFAULT_COLOR, extraPrint:EXTRA_PRINT_DEFAULT_COLOR }, // 土日祝の網掛け色・欠セルの色(6桁HEX、#なし)。設定タブで変更可
     mealCountOverrides:{}, // "YYYY-MM-DD" -> {g1:bool,g2:bool,g3:bool} 宿泊行事等で給食○ではないが喫食したものとして数える例外(時数・集計タブの一覧から設定)
     printCounts:[],      // 印刷部数の履歴ログ。{id, date:"YYYY-MM-DD", target:'staff'|'student', staffName:'', count:0, note:''}
     laterNotes:[],       // あとで入れることのメモ(予定入力タブ)。{id, text, month:1〜12 または 0(未定), done:bool}(2026-12-03)
@@ -1350,7 +1359,7 @@ function normalizeState(obj){
     }));
   }
   const isHex6 = v => typeof v==='string' && /^[0-9A-Fa-f]{6}$/.test(v);
-  if(!obj.colors || typeof obj.colors!=='object') obj.colors = { holiday:'D9D9D9', absent:ABSENT_DEFAULT_COLOR, extra:EXTRA_DEFAULT_COLOR };
+  if(!obj.colors || typeof obj.colors!=='object') obj.colors = { holiday:'D9D9D9', absent:ABSENT_DEFAULT_COLOR, extra:EXTRA_DEFAULT_COLOR, extraPrint:EXTRA_PRINT_DEFAULT_COLOR };
   else {
     if(!isHex6(obj.colors.holiday)) obj.colors.holiday = 'D9D9D9';
     if(!isHex6(obj.colors.absent)) obj.colors.absent = ABSENT_DEFAULT_COLOR;
@@ -1358,6 +1367,7 @@ function normalizeState(obj){
     // 設定タブで自分で選んだ色はそのまま
     if(/^(BFBFBF|808080)$/i.test(obj.colors.absent)) obj.colors.absent = ABSENT_DEFAULT_COLOR;
     if(!isHex6(obj.colors.extra)) obj.colors.extra = EXTRA_DEFAULT_COLOR; // 2026-12-03 追加(古いファイルには無い)
+    if(!isHex6(obj.colors.extraPrint)) obj.colors.extraPrint = EXTRA_PRINT_DEFAULT_COLOR; // 2026-12-10 追加
   }
   // 基本の時間割(2026-12-03 追加。古いファイルには無いので初めの形を入れる)
   if(!obj.basePeriods || typeof obj.basePeriods!=='object') obj.basePeriods = defaultBasePeriods();
@@ -1993,7 +2003,7 @@ function buildXlsxStyles(){
   // 「登校日でない日(平日だが全学年とも登校しない)」の網掛け色。予定入力タブの--nonschool-colorと
   // 同じ考え方で、祝日色を薄めた色を使う。
   const nonschoolRgb = 'FF' + lightenHex((state.colors && state.colors.holiday || 'D9D9D9'), 0.6);
-  const extraRgb = 'FF' + (state.colors && state.colors.extra || EXTRA_DEFAULT_COLOR); // 増加時数のコマ(2026-12-10)
+  const extraRgb = 'FF' + (state.colors && state.colors.extraPrint || EXTRA_PRINT_DEFAULT_COLOR); // 増加時数のコマ(2026-12-10。印刷用の色)
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
 <fonts count="8"><font><sz val="10"/><name val="Yu Mincho"/></font><font><b/><sz val="10"/><name val="Yu Mincho"/></font><font><b/><sz val="14"/><name val="Yu Mincho"/></font><font><sz val="9"/><name val="Yu Mincho"/></font><font><b/><sz val="10"/><name val="MS Gothic"/></font><font><b/><sz val="8"/><name val="Yu Mincho"/></font><font><sz val="8"/><name val="Yu Mincho"/></font><font><sz val="10"/><name val="MS Gothic"/></font></fonts>
@@ -6039,6 +6049,7 @@ function renderSettingsTab(){
   document.getElementById('setColorHoliday').value = '#'+state.colors.holiday;
   document.getElementById('setColorAbsent').value = '#'+state.colors.absent;
   document.getElementById('setColorExtra').value = '#'+(state.colors.extra || EXTRA_DEFAULT_COLOR);
+  document.getElementById('setColorExtraPrint').value = '#'+(state.colors.extraPrint || EXTRA_PRINT_DEFAULT_COLOR);
   renderBasePeriodsSettings();
   renderHolidayList();
   renderHolidayOverrideList();
@@ -6054,7 +6065,7 @@ function renderSettingsTab(){
   ['setSchoolName','setVersionLabelMonthly','setVersionLabelAnnual','setFiscalYear','setTerm2Start','setTerm3Start',
    'setSupportClassEnabled','setVersionModeMonthly','setVersionModeAnnual','setClassCountG1','setClassCountG2','setClassCountG3',
    'presetClub','presetLunch','presetWeeklyDuty',
-   'btnImportPrevYearEvents','setColorHoliday','setColorAbsent','setColorExtra','btnResetColors',
+   'btnImportPrevYearEvents','setColorHoliday','setColorAbsent','setColorExtra','setColorExtraPrint','btnResetColors',
    'holidayOvrDate','holidayOvrType','holidayOvrLabel','btnHolidayOvrSave'].forEach(id=>{
     const el = document.getElementById(id);
     if(el) el.disabled = !editUnlocked;
@@ -6603,6 +6614,7 @@ document.getElementById('btnHolidayOvrSave').addEventListener('click', ()=>{
 document.getElementById('helpBody').innerHTML = `
   <h4>更新履歴</h4>
   <ul class="changelog">
+    <li><strong>2026-12-10</strong>: 設定タブの「表示の色」に「授業増の色(Excel)」を足しました。月間予定表(画面・Excel)の授業増のコマの色で、初めは白黒で印刷しても分かる灰色です</li>
     <li><strong>2026-12-10</strong>: 「授業枠以外の行事」の名前を「教科授業内に実施する行事」に変えました</li>
     <li><strong>2026-12-10</strong>: 授業枠以外の行事の「引く時間」をやめ、一つ前の形(授業時数の内訳と必要時数との比較に「授業枠以外の行事」の列・行を出して引く)に戻しました</li>
     <li><strong>2026-12-10</strong>: 教育課程編成タブ: 必要時数との比較に合計の行を足し、過不足を「−12」(赤)「＋5」(青)で出すように。学校行事の表を 1学期・2学期・3学期・授業枠以外の行事・年間計 にし、3学年の合計は外しました。授業枠以外の行事(身体計測など)は学年ごとに時数を入れ、授業時数の内訳と必要時数との比較で引きます。道徳・総合の一覧に行事を足し、種類ごとの表に。「Excel に書き出す」で、選んだ表を1枚のシートに書き出せます</li>
@@ -7465,6 +7477,12 @@ document.getElementById('setColorExtra').addEventListener('input', (e)=>{
   applyColorSettings();
   markDirty();
 });
+document.getElementById('setColorExtraPrint').addEventListener('input', (e)=>{
+  if(!editUnlocked) return;
+  state.colors.extraPrint = e.target.value.replace('#','').toUpperCase();
+  applyColorSettings();
+  markDirty();
+});
 document.getElementById('setColorAbsent').addEventListener('input', (e)=>{
   if(!editUnlocked) return;
   state.colors.absent = e.target.value.replace('#','').toUpperCase();
@@ -7473,7 +7491,7 @@ document.getElementById('setColorAbsent').addEventListener('input', (e)=>{
 });
 document.getElementById('btnResetColors').addEventListener('click', ()=>{
   if(!editUnlocked) return;
-  state.colors = { holiday:'D9D9D9', absent:ABSENT_DEFAULT_COLOR, extra:EXTRA_DEFAULT_COLOR };
+  state.colors = { holiday:'D9D9D9', absent:ABSENT_DEFAULT_COLOR, extra:EXTRA_DEFAULT_COLOR, extraPrint:EXTRA_PRINT_DEFAULT_COLOR };
   applyColorSettings();
   markDirty();
   renderSettingsTab();

@@ -486,3 +486,4 @@ Excel出力の関数(`exportTeacherMonthlyXlsx`等)は内部で`downloadBytes(by
 - 教育課程編成の Excel: `exportStatsXlsx` / `buildStatsExportGrid`。**画面の表(.stats-table)をそのまま読む**ので、表を足したり直したりすれば Excel も合わせて変わる(たたんだ details の中は出さない。右端に長い文字のある表は、右端まで1つのマスにまとめて折り返す)。選んだ表は localStorage `eventapp_statsXlsxSel`。
 - 年間予定表の各月の下は、月計・学期計・年計の順(画面とExcel)。
 - (追加)ユーザー指示で、画面の名前「授業枠以外の行事」を「教科授業内に実施する行事」に変えた(データの形 `eventHourEntries` は同じ)。
+- (追加)月間予定表(画面・Excel)の増加時数のコマの色は `state.colors.extraPrint`(既定 `EXTRA_PRINT_DEFAULT_COLOR` = BFBFBF。白黒印刷で土日祝 D9D9D9・欠 E6E6E6 より濃く見えるように)。予定入力の画面の色 `colors.extra` とは別。ユーザー「excel出力の授業増加の色も変えられるように。デフォルトは、カラー印刷しない上で」。
