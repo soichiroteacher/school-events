@@ -164,10 +164,6 @@
     withState(s=>{ s.eventHourEntries = [{id:'x', label:'身体計測', hours:2}, {id:'y', label:'歯科検診', g1:1, g2:0, g3:3}]; }, ()=>{
       check(G, '授業枠以外の行事: 以前の時数を移す', state.eventHourEntries.map(e=>[e.g1,e.g2,e.g3]), [[2,2,2],[1,0,3]]);
       check(G, '授業枠以外の行事: 学年ごとの合計', [1,2,3].map(outsideEventHours), [3,2,5]);
-      state.eventHourEntries[1].from = '道徳';
-      check(G, '授業枠以外の行事: 引く時間ごと', [outsideEventHours(1,'教科'), outsideEventHours(1,'道徳'), outsideEventHours(3,'道徳')], [2,1,3]);
-      state.eventHourEntries[1].from = '消した教科';
-      check(G, '授業枠以外の行事: ない時間は教科から', outsideEventHours(1,'教科'), 3);
     });
     check(G, '過不足の書き方', [-12, 5, 0].map(overShortText), ['−12','＋5','±0']);
     // 行事の場所と時刻のかっこ書き(2026-12-10)
