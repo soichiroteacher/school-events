@@ -485,3 +485,4 @@ Excel出力の関数(`exportTeacherMonthlyXlsx`等)は内部で`downloadBytes(by
 - Excel の書式の派生 `xstyleDerive(src, {fontId, fillId})`: もとの書式の文字・塗りだけを変えた書式を、週番の縦書きの後ろ(60+9番〜)に足す(`XLSX_DERIVED`。`buildXlsxStyles` で書き出す)。罫線を太くする変換(`xstyleToRight` など)の**後で**呼ぶこと(派生の番号は変換の表にないため)。月間 Excel の会議の欄 = fontId 6(8pt)、増加時数のコマ = 太字 + 塗り 8(設定の「授業増」の色)。
 - 教育課程編成の Excel: `exportStatsXlsx` / `buildStatsExportGrid`。**画面の表(.stats-table)をそのまま読む**ので、表を足したり直したりすれば Excel も合わせて変わる(たたんだ details の中は出さない。右端に長い文字のある表は、右端まで1つのマスにまとめて折り返す)。選んだ表は localStorage `eventapp_statsXlsxSel`。
 - 年間予定表の各月の下は、月計・学期計・年計の順(画面とExcel)。
+- (追加)ユーザー指示で、画面の名前「授業枠以外の行事」を「教科授業内に実施する行事」に変えた(データの形 `eventHourEntries` は同じ)。
