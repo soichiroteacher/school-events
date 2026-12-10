@@ -2,6 +2,8 @@
 
 先生向けの細かな更新履歴は、アプリ内の「使い方 / マニュアル」→「更新履歴」にもあります。変更の経緯は TODO.md に詳しく残しています。
 
+- 2026-12-10 教育課程編成: 必要時数との比較に合計行・過不足(−赤/＋青)。学校行事は学期・授業枠以外の行事・年間計(3学年合計を削除)。授業枠以外の行事を学年ごと(eventHourEntries {g1,g2,g3}。以前の hours は3学年に移す)にし、内訳と比較で引く。道徳・総合の一覧に行事を足して種類ごとの表に。教育課程編成の Excel(選んだ表を1枚に)
+- 2026-12-10 数え方の名前「教科時数として数える」。行事の場所(eventPlaces。時刻と同じく月間・年間を選ぶ)。教員のみ・年間の行事も月間に。年間予定表の授業日数を月計・学期計・年計の順に。月間(画面・Excel)の増加時数のコマに色と太字。月間 Excel の会議の欄を 8pt(xstyleDerive)
 - 2026-12-10 授業の記号の数え方「授業(教科は実績で)」と「教科として数える」を「授業として数える」+ 教科の欄 にまとめた(古い kind subject は lesson に)
 - 2026-12-10 授業の記号の表(`state.periodCodes`: code・label・kind lesson/subject/event/absent/none・subject・style)。候補(`presets.period`)・合計(`countsAsLesson`)・増加(`isExtraPeriod`。うち行事 `extraEventCount`)・実績(`isLessonCode`。○も未入力)・欠時(`isAbsentCode`)・行事(`kindHoursTotal`)・見た目(`isSmallCode`)・凡例(`periodLegendText`)をこの表から。教科の一覧の `code` はやめた。授業の候補から「弁」を削除
 - 2026-12-10 教科の一覧をデータに(`state.subjects`。名前・区分 教科/その他・記号・短い書き方)。設定タブ「教科と標準時数」で編集。`REQUIRED_HOURS_SUBJECTS`・`ACT_CODE_SUBJECT`・`SUBJECT_ALIASES`・`HR_LIST_CODES` をやめ、`subjectList`・`codeSubjectMap`・`otherSubjectCodes`・`hoursComparisonRows` に。自動チェックに例を7件追加

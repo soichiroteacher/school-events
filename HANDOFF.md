@@ -471,3 +471,17 @@ Excel出力の関数(`exportTeacherMonthlyXlsx`等)は内部で`downloadBytes(by
 - 表の編集は `renderPeriodCodesEditor`(記号・説明・数え方・教科・見た目・使っているマス数・↑↓・削除、「＋ 記号を足す」「初めの値に戻す」、表にない記号の「表に足す」)。記号を変えたときは `replacePeriodCodeInData` で入力済みのマス(`days[].periods` の g1〜g4 と `basePeriods`)を置き換えるか聞く。教科の名前を変える・消すときは、表の `subject` も直す。
 - 2026-12-10 ユーザー「授業、教科は実績タブで入れる と 教科として数える の違いが分かりづらい。教科として数えるだけあればいい」→ 数え方を「授業として数える」1つにし、教科の欄(「(実績タブで入れる)」か教科名)で分けるようにした。古い `kind:'subject'` は `normalizePeriodCodes` で lesson にする。`isLessonCode` は「lesson で教科が決まっていない」記号。
 - 見た目の変化: 教育課程編成タブの「内訳(コマ数)」の列の並びが、表の並び(1〜6・道・総・学・●・○・音)になった(以前は 総・道・学・1〜6…)。
+
+## 教育課程編成の見直し・行事の場所など(2026-12-10)
+
+ユーザーの依頼(まとめて): 必要時数との比較に合計 / 過不足を分かりやすく / 道徳・総合の一覧に行事、種類ごとに / 「教科時数として数える」に改名 / 月間 Excel の会議の欄の文字が大きすぎる / 行事の場所(予定表ごとに出す・出さない) / 年間に出して月間に出さないのはおかしい(教員のみ) / 増加時数を Excel でも目立たせる / 教育課程編成を Excel に(表を選ぶ) / 学校行事は 1学期・2・3・授業枠以外の行事・年間計(3学年の合計はいらない) / 授業枠以外の行事は内訳と比較に並べて、その分を引く(授業中の身体計測などのため) / 年間予定表の授業日数は月・学期・年の順。
+決めたこと(ユーザーに確認): 過不足は「−12 / ＋5(色つき)」/ 授業枠以外の行事は学年ごとに時数を入れる / 場所は「避難訓練(13:30～・体育館)」/ Excel は1枚のシートに縦に並べる。
+
+- **授業枠以外の行事** `state.eventHourEntries = [{id, label, g1, g2, g3}]`(以前は `{hours}`。`normalizeState` で3学年とも同じ数に移す)。`outsideEventHours(g)`。日付がないので年間計にだけ入る: 学校行事の年間計に足し、授業時数の内訳(右の列「−n」)と必要時数との比較(行「授業枠以外の行事」と合計)で引く。
+- 必要時数との比較: `overShortText` / `overShortTd`(−は stats-short 赤、＋は stats-over 青)。合計行は `stats-grand`。
+- 道徳・総合・学活・行事の一覧: `renderHomeroomListPanel`。種類 = 「その他」の教科(`otherSubjectCodes`)ごと + 行事(`codesOfKind('event')`)。見出しを変えたので `STATS_SECTION_LABELS` も直した。
+- **行事の場所** `rec.eventPlaces = {行事名: {text, monthly, annual}}`(`normalizeEventPlaces`)。かっこ書きは `eventNoteLabel(time, place, where)`(時刻と場所を「・」でつなぐ)。`eventTextFor`・`annualTimeSuffix` はこれを使う。場所だけのかっこは `stripTimeNotes` で消えないので、`isParentVisitItem` で「名前+(」で始まるものも保護者来校とみなす。
+- 教員のみの行事も「年間」なら「月間」にも載る(`setEventItemFlag`・パネルの monthLock・`eventItemsOf`。以前の「教員のみ・年間のみ」は読むときに月間にもする)。
+- Excel の書式の派生 `xstyleDerive(src, {fontId, fillId})`: もとの書式の文字・塗りだけを変えた書式を、週番の縦書きの後ろ(60+9番〜)に足す(`XLSX_DERIVED`。`buildXlsxStyles` で書き出す)。罫線を太くする変換(`xstyleToRight` など)の**後で**呼ぶこと(派生の番号は変換の表にないため)。月間 Excel の会議の欄 = fontId 6(8pt)、増加時数のコマ = 太字 + 塗り 8(設定の「授業増」の色)。
+- 教育課程編成の Excel: `exportStatsXlsx` / `buildStatsExportGrid`。**画面の表(.stats-table)をそのまま読む**ので、表を足したり直したりすれば Excel も合わせて変わる(たたんだ details の中は出さない。右端に長い文字のある表は、右端まで1つのマスにまとめて折り返す)。選んだ表は localStorage `eventapp_statsXlsxSel`。
+- 年間予定表の各月の下は、月計・学期計・年計の順(画面とExcel)。
