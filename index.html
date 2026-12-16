@@ -1080,7 +1080,7 @@
 // 同じ日に複数回更新した場合に見分けがつくよう、時刻まで含める。
 // 画面右上のバッジに表示するほか、保存時にデータファイルのmetaにも書き込まれるため、
 // 「このファイルはいつの時点のアプリで保存されたか」も後から確認できる。
-const APP_VERSION = '2026-12-16 09:00';
+const APP_VERSION = '2026-12-16 11:30';
 
 const DOW = ['日','月','火','水','木','金','土'];
 
@@ -1295,7 +1295,7 @@ function emptyState(){
     colors:{ holiday:'D9D9D9', absent:ABSENT_DEFAULT_COLOR, extra:EXTRA_DEFAULT_COLOR, extraPrint:EXTRA_PRINT_DEFAULT_COLOR }, // 土日祝の網掛け色・欠セルの色(6桁HEX、#なし)。設定タブで変更可
     mealCountOverrides:{}, // "YYYY-MM-DD" -> {g1:bool,g2:bool,g3:bool} 宿泊行事等で給食○ではないが喫食したものとして数える例外(時数・集計タブの一覧から設定)
     printCounts:[],      // 印刷部数の履歴ログ。{id, date:"YYYY-MM-DD", target:'staff'|'student', staffName:'', count:0, note:''}
-    laterNotes:[],       // あとで入れることのメモ(予定入力タブ)。{id, text, month:1〜12 または 0(未定), done:bool}(2026-12-03)
+    laterNotes:[],       // あとで入れることのメモ(予定入力タブ)。{id, text, month:1〜12 または 0(未定) または 13(来年度の4月以降), done:bool}(2026-12-03)
     extraHourEntries:[], // 授業枠以外の時数(夏休みの活動などを時数に数えるもの)。{id, kind:'教科時数'|'道徳'など, g1, g2, g3, note}(2026-12-11)
     eventHourEntries:[], // 教科授業内に実施する行事(授業中に行う身体計測など)の時数を学年ごとに手入力する一覧。{id, label:'', g1:0, g2:0, g3:0}
                          // 教育課程編成タブで、学校行事の時数に足し、授業時数(必要時数との比較)からは引く(2026-12-10。以前は {hours} 1つだけ)
@@ -1406,7 +1406,7 @@ function normalizeState(obj){
   obj.laterNotes = (Array.isArray(obj.laterNotes) ? obj.laterNotes : []).filter(n=>n && typeof n==='object').map(n=>({
     id: n.id || genId(),
     text: typeof n.text==='string' ? n.text : '',
-    month: (Number.isInteger(n.month) && n.month>=1 && n.month<=12) ? n.month : 0,
+    month: (Number.isInteger(n.month) && n.month>=1 && n.month<=LATER_NEXT_YEAR) ? n.month : 0,
     done: !!n.done
   }));
   if(!Array.isArray(obj.eventHourEntries)) obj.eventHourEntries = [];
@@ -1779,6 +1779,7 @@ function setStatus(text, cls){
 // (=編集中の人が保存もクローズもしないまま離席した等)、失効したものとして扱う。
 const EDIT_LOCK_STALE_MS = 15*60*1000; // 共通ルールに合わせて15分
 // この画面の識別(自分の編集中の印かどうかを見分けるため)
+const LATER_NEXT_YEAR = 13; // 「あとで入れること」の時期で、来年度の4月以降を表す番号
 const EDIT_SESSION_ID = Math.random().toString(36).slice(2,10);
 let sampleMode = false;      // 見本データで試している間は、編集の記録を残さない
 let myEditLogEntry = null;   // 今の編集で足した記録(保存のたびに end を更新する)
@@ -2321,6 +2322,7 @@ function generateSampleState(){
     { id:'smp1', text:'内科検診(学校医さんと日程調整してから)', month:4, done:false },
     { id:'smp2', text:'校内委員会(ほかの予定が決まってから、空いている日に入れる)', month:0, done:false },
     { id:'smp3', text:'修学旅行の説明会(旅行会社の連絡待ち)', month:6, done:false },
+    { id:'smp5', text:'新入生の学用品の販売日(来年度の予定が決まってから)', month:LATER_NEXT_YEAR, done:false },
     { id:'smp4', text:'避難訓練の日を消防署に確認', month:4, done:true }
   ];
   const Y = 2026;
@@ -2822,7 +2824,8 @@ async function createNewYearFile(){
     if(Array.isArray(obj.printCounts)) obj.printCounts = obj.printCounts.filter(x=> !x.date || x.date >= `${ny}-04-01`);
     obj.eventHourEntries = [];               // 行事の時数の手入力は年度ごと
     obj.extraHourEntries = [];               // 授業枠以外の時数も年度ごと
-    obj.laterNotes = (obj.laterNotes||[]).filter(n=>!n.done); // あとで入れることは、済んでいないものだけ引き継ぐ
+    // あとで入れることは、済んでいないものだけ引き継ぐ。「来年度の4月以降」は、その年度になるので「4月ごろ」にする
+    obj.laterNotes = carryLaterNotes(obj.laterNotes);
     obj.meta.fiscalYear = ny;
     obj.meta.versionLabelMonthly = ''; obj.meta.versionLabelAnnual = '';
     delete obj.meta.savedAt;
@@ -6025,8 +6028,13 @@ let laterNotesOpen = false;
 try{ laterNotesOpen = localStorage.getItem('eventapp_laterNotesOpen')==='1'; }catch(e){}
 let laterShowDone = false;
 const LATER_MONTHS = [4,5,6,7,8,9,10,11,12,1,2,3];
+// 新しい年度のファイルへ引き継ぐメモ
+function carryLaterNotes(notes){
+  return (notes||[]).filter(n=>!n.done).map(n=> n.month===LATER_NEXT_YEAR ? {...n, month:4} : n);
+}
 function laterMonthOptions(sel){
-  return `<option value="0"${sel?'':' selected'}>時期未定</option>` + LATER_MONTHS.map(m=>`<option value="${m}"${sel===m?' selected':''}>${m}月ごろ</option>`).join('');
+  return `<option value="0"${sel?'':' selected'}>時期未定</option>` + LATER_MONTHS.map(m=>`<option value="${m}"${sel===m?' selected':''}>${m}月ごろ</option>`).join('')
+    + `<option value="${LATER_NEXT_YEAR}"${sel===LATER_NEXT_YEAR?' selected':''}>来年度の4月以降</option>`;
 }
 function renderLaterNotes(){
   const btn = document.getElementById('btnLaterNotes');
@@ -6041,8 +6049,8 @@ function renderLaterNotes(){
   setTimeout(fitGridHeight, 0); // メモ欄の開け閉めで、表の高さを合わせ直す
   if(!laterNotesOpen) return;
   const dis = editUnlocked ? '' : 'disabled';
-  // 並び: 済んでいないもの → 時期の早い順(4月→3月、時期未定は最後) → 入れた順
-  const order = m => m===0 ? 99 : LATER_MONTHS.indexOf(m);
+  // 並び: 済んでいないもの → 時期の早い順(4月→3月→来年度、時期未定は最後) → 入れた順
+  const order = m => m===0 ? 99 : m===LATER_NEXT_YEAR ? 50 : LATER_MONTHS.indexOf(m);
   const list = notes.map((n,i)=>({n,i})).filter(x=> laterShowDone || !x.n.done)
     .sort((a,b)=> (a.n.done-b.n.done) || (order(a.n.month)-order(b.n.month)) || (a.i-b.i)).map(x=>x.n);
   let html = `<h3>📝 あとで入れること</h3>
@@ -6704,6 +6712,7 @@ document.getElementById('btnHolidayOvrSave').addEventListener('click', ()=>{
 document.getElementById('helpBody').innerHTML = `
   <h4>更新履歴</h4>
   <ul class="changelog">
+    <li><strong>2026-12-16</strong>: 「📝 あとで入れること」の時期に「来年度の4月以降」を追加しました。新しい年度のファイルを作ると「4月ごろ」に変わります</li>
     <li><strong>2026-12-16</strong>: 「編集を始める」を押しても何も起きないように見えることがあったのを直しました。共有サーバーの返事を待っている間は「確認しています…」と出し、読めない・バックアップを取れないときは、理由を同じ画面の中に出します</li>
     <li><strong>2026-12-12</strong>: 授業時数の内訳に、「教科授業内の行事」と「授業枠外の時数」の列を、何も入れていないときもいつも出す(0)ようにしました。見出しは短く小さくしました</li>
     <li><strong>2026-12-11</strong>: 授業枠以外の時数のうち道徳・総合・特別活動の分は、必要時数との比較でその行の「授業外」の列(1学期・2学期・3学期・授業外・年間計)に入れ、年間計と過不足に入るようにしました</li>
@@ -6916,7 +6925,7 @@ document.getElementById('helpBody').innerHTML = `
     <li>行事の場所は、右側のパネルの「場所:」に入れます(例: 体育館)。予定表には「避難訓練(13:30～・体育館)」のように、時刻と同じかっこに出ます。「場所を出す」の「月間」「年間」のチェックで、出す予定表を選べます(初めは月間だけ)。</li>
     <li>年間予定表に載せる行事は、月間予定表にも載ります(教員のみの行事も同じです)。</li>
     <li>何時間目の行事かを月間予定表に出したいときは、右側のパネルで、その行事の「時限(月間だけに表示)」の①〜⑥を押します。行事名の頭に「①②始業式」のように付き、月間予定表にはそのまま、年間予定表(画面・Excel)では頭の①〜⑥を除いて「始業式」と出ます(もう一度押すと外れます。行事名に直接「①②」と打ち込んでも同じです。行事名の途中の丸数字は消えません)。</li>
-    <li>「📝 あとで入れること」ボタンで、今は入れられないけれど、あとで予定に入れなければならないことのメモを開けます(もう一度押すと閉じます)。内容と時期(○月ごろ・時期未定)を書いて「メモを追加」を押します。表示している月の分は「この月」と出て、ボタンの数字が赤くなります。予定に入れ終わったら「済」にチェックします(「済んだものも表示する」で見られます)。メモはデータのファイルに保存されるので、ほかの先生にも見えます。新しい年度のファイルを作るときは、済んでいないメモだけ引き継ぎます。</li>
+    <li>「📝 あとで入れること」ボタンで、今は入れられないけれど、あとで予定に入れなければならないことのメモを開けます(もう一度押すと閉じます)。内容と時期(○月ごろ・来年度の4月以降・時期未定)を選んで「メモを追加」を押します。表示している月の分は「この月」と出て、ボタンの数字が赤くなります。予定に入れ終わったら「済」にチェックします(「済んだものも表示する」で見られます)。メモはデータのファイルに保存されるので、ほかの先生にも見えます。新しい年度のファイルを作るときは、済んでいないメモだけ引き継ぎます(「来年度の4月以降」のメモは「4月ごろ」に変わります)。</li>
     <li>右側のパネルでは、「＋ この日に行事を追加する」で行事を増やし、✕で消せます。▲▼で順番を変えられます(月間予定表・Excel でも、その順に並びます)。何もしなければ「全体・年間 → 全体・月間 → 教員のみ・年間 → 教員のみ・月間」の順で、「基本の順に並べる」でこの順に戻せます。「候補から選ぶ」の横の「隠す」で候補の一覧をたためます(「表示する」でまた出ます。パソコンごとに覚えます)。横にスクロールしても、左の「日・曜・学校行事等」は残ります(スクロールしている間は、学校行事等の欄が狭くなります)。入力やチェックを変えると、すぐに保存の対象になります(すぐなら Ctrl+Z で元に戻せます)。「候補から選ぶ」で、日程が決まっていない行事などをあらかじめ候補にしておき、日程が決まったら「選択」でその日に入れられます(「月間」の行事として入るので、必要ならチェックを変えてください)。行事の「候補に追加」で候補に登録できます。候補は削除するまで残り、複数の日で繰り返し使えます(一度選んだ候補は既定では一覧から隠れますが、「使用済みを隠す」のチェックを外せば薄い表示で確認でき、使用回数も分かります)。</li>
     <li>「設定」タブの年度の下にある「(前年度)の行事を候補に追加」ボタンを押すと、前年度分の学校行事等(年間・月間・教員のみのすべて)に入力済みの内容をまとめて候補に登録できます。年度を切り替えて新しい年度の予定を組む際に便利です(既にある候補と同じ内容は追加されません)。祝日(国民の祝日)の日は対象外です。1つの欄に複数の行事が全角スペース区切りで入っている場合(例:「朝礼　一斉委員会」)は、項目ごとに別々の候補として登録されます。</li>
     <li>列の並びは元のExcel(4月職・4月生シート)を基本にしつつ、上記の欄を追加しています。「給食」の右にある「登校日」列は、学年ごとに登校日かどうかを判定するためのチェックボックスです(このアプリで追加した列です)。</li>
