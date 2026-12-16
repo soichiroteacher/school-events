@@ -282,6 +282,19 @@
   .ev-period-btn.on{background:var(--accent);border-color:var(--accent);color:#fff;}
   .ev-period-btn:disabled{cursor:default;opacity:.6;}
   .ev-note{font-size:12px;color:var(--ink-soft);margin:0 0 8px;}
+  /* 行事をほかの日へ動かす(2026-12-16) */
+  .ev-movecal{flex-basis:100%;margin-top:4px;padding:8px;border:1px solid var(--accent);border-radius:6px;background:#f7fbfb;}
+  .ev-movecal-head{display:flex;align-items:center;gap:6px;font-size:13px;margin-bottom:4px;}
+  .ev-movecal table{width:100%;border-collapse:collapse;table-layout:fixed;}
+  .ev-movecal th{font-size:11.5px;font-weight:600;color:var(--ink-soft);padding:2px 0;}
+  .ev-movecal td{padding:1px;}
+  .ev-movecal .ev-moveday{display:block;width:100%;padding:4px 0 3px;border:1px solid var(--line);border-radius:4px;background:#fff;color:var(--ink);font-size:13.5px;line-height:1.1;font-family:inherit;cursor:pointer;}
+  .ev-movecal .ev-moveday:hover:not(:disabled){background:var(--accent-soft);border-color:var(--accent);}
+  .ev-movecal .ev-moveday.off{background:#dfe2e3;}
+  .ev-movecal .ev-moveday:disabled{background:var(--accent);color:#fff;opacity:1;cursor:default;}
+  .ev-movecal .ev-moveday small{display:block;height:9px;font-size:9px;line-height:9px;color:var(--ink-soft);}
+  .ev-movecal .ev-moveday:disabled small{color:#fff;}
+  .ev-moved{padding:8px 10px;margin:0 0 8px;border:1px solid #9cc7a0;border-radius:6px;background:#eef7ee;font-size:12.5px;line-height:1.6;}
   .ev-msg{font-size:12px;color:var(--warn);}
   .ev-legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11.5px;margin:10px 0 0;padding-top:8px;border-top:1px dashed var(--line);}
   .ev-sub{margin:14px 0 4px;font-size:13px;color:var(--accent);}
@@ -1080,7 +1093,7 @@
 // 同じ日に複数回更新した場合に見分けがつくよう、時刻まで含める。
 // 画面右上のバッジに表示するほか、保存時にデータファイルのmetaにも書き込まれるため、
 // 「このファイルはいつの時点のアプリで保存されたか」も後から確認できる。
-const APP_VERSION = '2026-12-16 12:00';
+const APP_VERSION = '2026-12-16 14:00';
 
 const DOW = ['日','月','火','水','木','金','土'];
 
@@ -6715,6 +6728,7 @@ document.getElementById('btnHolidayOvrSave').addEventListener('click', ()=>{
 document.getElementById('helpBody').innerHTML = `
   <h4>更新履歴</h4>
   <ul class="changelog">
+    <li><strong>2026-12-16</strong>: 予定入力の右側のパネルに「ほかの日へ動かす」を追加しました。カレンダーで日を選ぶと、行事が時刻・場所・チェックごと、その日に動きます(Ctrl+Z で戻せます)</li>
     <li><strong>2026-12-16</strong>: 「📝 あとで入れること」の時期に「すぐ」を追加しました。どの月を表示していても一番上に出て、ボタンの数字が赤くなります</li>
     <li><strong>2026-12-16</strong>: 「📝 あとで入れること」の時期に「来年度の4月以降」を追加しました。新しい年度のファイルを作ると「4月ごろ」に変わります</li>
     <li><strong>2026-12-16</strong>: 「編集を始める」を押しても何も起きないように見えることがあったのを直しました。共有サーバーの返事を待っている間は「確認しています…」と出し、読めない・バックアップを取れないときは、理由を同じ画面の中に出します</li>
@@ -6926,6 +6940,7 @@ document.getElementById('helpBody').innerHTML = `
     <li>「放課後」欄も、空欄のまま=「活動あり」として扱われます。活動がない日や、時刻の決まりがある日だけ入力してください。候補は「×」「部活×」「校庭×」と、下の段で時刻を選んで押す「○以降」(例: 15:00以降)・「再○以降」(例: 再15:00以降)です。自由な文章の入力もできます。</li>
     <li>保護者が来校する行事(授業参観・保護者会など)は、右側のパネルで、その行事の「保護者来校」にチェックします。家庭用の年間予定表・月間予定表(画面・Excel)で、その行事だけが太字・1.2倍の大きさになります。予定入力の表では太字で表示されます。教員のみの行事には付けられません。</li>
     <li>行事の時刻は、右側のパネルの「時刻:」で、始まりの時・分を選びます(終わりは、なくてもかまいません)。予定表には「漢字検定(15:00～)」の形で出ます。「時刻を出す」の「月間」「年間」で、時刻を出す予定表を決めます(初めは月間だけ)。「時刻を消す」で消せます。</li>
+    <li>行事をほかの日に動かすときは、右側のパネルでその行事の「ほかの日へ動かす」を押し、出てきたカレンダーで動かす先の日を押します(◀▶で月を変えられます)。時刻・場所・「年間」「月間」「教員のみ」「保護者来校」のチェックも一緒に動きます。動かす先に行事があるときは、その後ろに足します。授業・給食・登校日は動かないので、両方の日を確かめてください。間違えたときは <strong>Ctrl+Z</strong> で戻せます。</li>
     <li>行事の場所は、右側のパネルの「場所:」に入れます(例: 体育館)。予定表には「避難訓練(13:30～・体育館)」のように、時刻と同じかっこに出ます。「場所を出す」の「月間」「年間」のチェックで、出す予定表を選べます(初めは月間だけ)。</li>
     <li>年間予定表に載せる行事は、月間予定表にも載ります(教員のみの行事も同じです)。</li>
     <li>何時間目の行事かを月間予定表に出したいときは、右側のパネルで、その行事の「時限(月間だけに表示)」の①〜⑥を押します。行事名の頭に「①②始業式」のように付き、月間予定表にはそのまま、年間予定表(画面・Excel)では頭の①〜⑥を除いて「始業式」と出ます(もう一度押すと外れます。行事名に直接「①②」と打ち込んでも同じです。行事名の途中の丸数字は消えません)。</li>
@@ -7214,9 +7229,97 @@ function eventItemLabel(it){
   return (it.teacher ? '教員のみ・' : '') + where + (it.parent && !it.teacher ? '・保護者来校' : '');
 }
 
+//////// 行事をほかの日へ動かす(2026-12-16) ////////
+// ユーザー「各行事を他の日にちに動かせるように」。マウスでつかんで動かす形は、誤って動かしやすく別の月へ運びにくいので、
+// ボタン→小さなカレンダーで日を選ぶ形にした。授業コマは動かさない(時数がずれるもとになるため。ユーザーと決めた)。
+// fromKey の日の行事(items)の idx 番目を、toKey の日の最後に足す。動かせないときは理由の文を、動かせたら '' を返す
+function moveEventItem(fromKey, items, idx, toKey){
+  const statusOf = key => getDayStatus(...key.split('-').map(Number));
+  const it = items[idx];
+  const name = it ? String(it.text||'').replace(/　/g,' ').trim() : '';
+  if(!name) return '行事の名前を入れてから動かしてください。';
+  if(fromKey===toKey) return '同じ日です。';
+  const st = statusOf(fromKey);
+  if(st.source==='national' && st.label===name) return `「${name}」は祝日の名前なので、動かせません。`;
+  const dest = eventItemsOf(migrateDayRecord(state.days[toKey]), statusOf(toKey));
+  // 時刻・場所・保護者来校は行事名で覚えているので、同じ名前が2つあると混ざってしまう
+  if(dest.some(x=>x.text===name)) return `${evPanelDayLabel(toKey)}には、もう「${name}」があります。動かしていません。`;
+  undoCoalesceActive = false; // 直前の入力とまとめず、Ctrl+Z 1回で「動かす前」に戻るようにする
+  captureUndoPoint();
+  undoCoalesceActive = false;
+  writeEventItems(toKey, [...dest, {...it, text:name}]);
+  writeEventItems(fromKey, items.filter((x,i)=>i!==idx));
+  return '';
+}
+// 動かす先を選ぶカレンダー(1か月分)
+function eventMoveCalendarHtml(){
+  const {year, month} = evMoveYM;
+  const months = fiscalMonthList(state.meta.fiscalYear);
+  const pos = months.findIndex(x=>x.year===year && x.month===month);
+  const lead = (new Date(year, month-1, 1).getDay()+6)%7; // 月曜はじまり
+  const cells = Array(lead).fill('<td></td>');
+  for(let d=1; d<=daysInMonth(year,month); d++){
+    const key = dkey(year,month,d);
+    const names = eventItemsOf(migrateDayRecord(state.days[key]), getDayStatus(year,month,d)).map(x=>x.text);
+    const off = !anySchoolDay(year,month,d), self = key===evPanelKey;
+    const title = self ? '今の日' : (off ? '休業日 ' : '') + (names.length ? names.join('、') : '行事なし');
+    cells.push(`<td><button type="button" class="ev-moveday${off?' off':''}" data-key="${key}" title="${escapeHtml(title)}" ${self?'disabled':''}>${d}<small>${self?'今の日':names.length?'●':''}</small></button></td>`);
+  }
+  while(cells.length%7) cells.push('<td></td>');
+  let rows = '';
+  for(let i=0; i<cells.length; i+=7) rows += `<tr>${cells.slice(i,i+7).join('')}</tr>`;
+  return `<div class="ev-movecal">
+    <div class="ev-movecal-head"><button type="button" class="ghost tiny ev-movemonth" data-d="-1" title="前の月" ${pos<=0?'disabled':''}>◀</button><strong>${month}月</strong><button type="button" class="ghost tiny ev-movemonth" data-d="1" title="次の月" ${pos>=months.length-1?'disabled':''}>▶</button><span>動かす先の日を押してください</span><span style="flex:1"></span><button type="button" class="ghost tiny ev-movecancel">やめる</button></div>
+    <table><thead><tr>${['月','火','水','木','金','土','日'].map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>
+    <p class="ev-note" style="margin:4px 0 0;">灰色=休業日、●=行事のある日(マウスを乗せると行事の名前が出ます)</p>
+  </div>`;
+}
+function attachEventMoveHandlers(body){
+  body.querySelectorAll('.ev-item-moveday').forEach(btn=> btn.addEventListener('click', ()=>{
+    const i = Number(btn.dataset.idx);
+    if(!String(evPanelItems[i].text||'').trim()){ document.getElementById('evPanelMsg').textContent = '行事の名前を入れてから動かしてください。'; return; }
+    const [year, month] = evPanelKey.split('-').map(Number);
+    evMovedInfo = null;
+    evMoveIdx = evMoveIdx===i ? -1 : i; evMoveYM = {year, month}; // もう一度押したら閉じる
+    renderEventPanel();
+    const cal = body.querySelector('.ev-movecal'); if(cal) cal.scrollIntoView({block:'nearest'});
+  }));
+  body.querySelectorAll('.ev-movemonth').forEach(btn=> btn.addEventListener('click', ()=>{
+    const dt = new Date(evMoveYM.year, evMoveYM.month-1+Number(btn.dataset.d), 1);
+    evMoveYM = {year:dt.getFullYear(), month:dt.getMonth()+1};
+    renderEventPanel();
+  }));
+  body.querySelectorAll('.ev-movecancel').forEach(btn=> btn.addEventListener('click', ()=>{ evMoveIdx = -1; renderEventPanel(); }));
+  body.querySelectorAll('.ev-moveday').forEach(btn=> btn.addEventListener('click', ()=>{
+    if(!editUnlocked || evMoveIdx<0) return;
+    const from = evPanelKey, to = btn.dataset.key, name = evPanelItems[evMoveIdx].text.trim();
+    const [y,m,d] = to.split('-').map(Number);
+    if(!anySchoolDay(y,m,d) && !confirm(`${evPanelDayLabel(to)}は休業日です。「${name}」を動かしますか？`)) return;
+    const err = moveEventItem(from, evPanelItems, evMoveIdx, to);
+    if(err){ document.getElementById('evPanelMsg').textContent = err; alert(err); return; }
+    if(document.activeElement && document.activeElement.blur) document.activeElement.blur(); // すぐ Ctrl+Z したときに、右の欄も戻るように
+    markDirty();
+    renderAgenda();
+    loadEventPanelItems();
+    evMovedInfo = { text:name, from, to };
+    renderEventPanel();
+    document.getElementById('evPanelBody').scrollTop = 0;
+  }));
+  const go = document.getElementById('evMovedGo');
+  if(go) go.addEventListener('click', ()=>{
+    const key = evMovedInfo.to, [y,m] = key.split('-').map(Number), cur = currentSelectedYM();
+    if(y!==cur.year || m!==cur.month){ document.getElementById('monthSelect').value = `${y}-${m}`; renderAgenda(); }
+    openEventPanel(key);
+    const tr = document.querySelector(`#gridTable tr[data-key="${key}"]`); if(tr) tr.scrollIntoView({block:'nearest'});
+  });
+}
+
 let evPanelKey = null;    // パネルで開いている日('YYYY-MM-DD')。閉じているときは null
 let evPanelItems = [];    // パネルで編集中の行事(並び順を保つため、パネルを開いている間はここを元にする)
 let evCandSearch = '';    // 候補の検索
+let evMoveIdx = -1;       // 「ほかの日へ動かす」のカレンダーを出している行事(evPanelItems の番号)。出していないときは -1
+let evMoveYM = null;      // そのカレンダーに出している月 {year, month}
+let evMovedInfo = null;   // 動かした直後の知らせ {text, from, to}
 let evCandHideUsed = true; // 使用済みの候補を隠す(既定で隠す。2026-09-10 からの決まり)
 // 「候補から選ぶ」を隠しているか(パネルがごちゃつくため、隠せるようにした。2026-12-01)。パソコンごとに覚える
 let evCandCollapsed = (()=>{ try{ return localStorage.getItem('eventapp_evCandCollapsed')==='1'; }catch(e){ return false; } })();
@@ -7235,6 +7338,7 @@ function openEventPanel(key){
   markEventPanelRow();
 }
 function loadEventPanelItems(){
+  evMoveIdx = -1; evMovedInfo = null;
   const [y,m,d] = evPanelKey.split('-').map(Number);
   evPanelItems = eventItemsOf(migrateDayRecord(state.days[evPanelKey]), getDayStatus(y,m,d));
 }
@@ -7276,6 +7380,7 @@ function eventTimeSelectHtml(idx, part, value, dis){
 }
 function saveEventPanel(){
   if(!editUnlocked || !evPanelKey) return;
+  evMoveIdx = -1; evMovedInfo = null;
   captureUndoPoint();
   writeEventItems(evPanelKey, evPanelItems);
   markDirty();
@@ -7313,6 +7418,7 @@ function renderEventPanel(){
   const status = getDayStatus(y,m,d);
   let html = '';
   if(!editUnlocked) html += '<p class="ev-note">見るだけの状態です。直すときは、上の「🔒 編集する」を押してください。</p>';
+  if(evMovedInfo) html += `<div class="ev-moved" role="status">「${escapeHtml(evMovedInfo.text)}」を ${evPanelDayLabel(evMovedInfo.from)} → <strong>${evPanelDayLabel(evMovedInfo.to)}</strong> に動かしました。<br>授業・給食・登校日は動いていません。両方の日を確かめてください。戻すときは Ctrl+Z。<br><button type="button" id="evMovedGo" style="margin-top:4px;">動かした先の日を開く</button></div>`;
   if(status.source==='national' && status.label){
     html += `<p class="ev-note">祝日(${escapeHtml(status.label)})です。祝日名は、消しても自動で年間予定表などに載ります。</p>`;
   }
@@ -7333,7 +7439,9 @@ function renderEventPanel(){
         <label title="家庭用の予定表(年間・月間)で、この行事を太字・大きめにします(教員のみの行事には付けられません)"><input type="checkbox" class="ev-flag" data-idx="${i}" data-flag="parent" ${it.parent && !it.teacher?'checked':''} ${dis||(it.teacher?'disabled':'')}>保護者来校</label>
         <span class="ev-where">→ ${escapeHtml(eventItemLabel(it))}</span>
         <button type="button" class="ghost tiny ev-item-cand" data-idx="${i}" ${dis}>候補に追加</button>
+        <button type="button" class="tiny ev-item-moveday" data-idx="${i}" title="この行事を、時刻・場所・チェックごと、ほかの日へ動かします" ${dis}>ほかの日へ動かす</button>
       </div>
+      ${i===evMoveIdx && editUnlocked ? eventMoveCalendarHtml() : ''}
       <div class="ev-periods" title="押すと、行事名の頭に「①②」のような時限が付きます(もう一度押すと外れます)。月間予定表にだけ出て、年間予定表では出ません">
         <span>時限(月間だけに表示):</span>
         ${[...PERIOD_MARKS].map((mk,pi)=>`<button type="button" class="ev-period-btn ${periodPrefixOf(it.text).includes(mk)?'on':''}" data-idx="${i}" data-p="${pi}" ${dis}>${mk}</button>`).join('')}
@@ -7376,6 +7484,7 @@ function renderEventPanel(){
     try{ localStorage.setItem('eventapp_evCandCollapsed', evCandCollapsed ? '1' : '0'); }catch(e){}
     renderEventPanel();
   });
+  attachEventMoveHandlers(body);
   body.querySelectorAll('.ev-move').forEach(btn=>{
     btn.addEventListener('click', ()=>{
       const i = Number(btn.dataset.idx), j = i + Number(btn.dataset.d);

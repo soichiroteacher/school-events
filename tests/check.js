@@ -180,6 +180,27 @@
       const it = eventItemsOf(migrateDayRecord(state.days['2026-05-01']), getDayStatus(2026,5,1))[0];
       check(G, '教員のみ・年間の行事は月間にも', [it.annual, it.monthly, it.teacher], [true, true, true]);
     });
+    // 行事をほかの日へ動かす(2026-12-16): 時刻・場所・保護者来校も一緒に動き、先の行事の後ろに付く。Ctrl+Z 1回で両方の日が戻る
+    withState(s=>{
+      s.days['2026-09-01'] = {eventsAnnual:'始業式', eventsMonthly:'避難訓練', parentVisit:['避難訓練'], eventTimes:{'避難訓練':{start:'13:30', end:'', monthly:true, annual:false}}, eventPlaces:{'避難訓練':{text:'体育館', monthly:true, annual:false}}};
+      s.days['2026-09-08'] = {eventsMonthly:'朝礼', eventsTeacherOnly:'研修'};
+    }, ()=>{
+      const items = key => eventItemsOf(migrateDayRecord(state.days[key]), getDayStatus(...key.split('-').map(Number)));
+      const before = JSON.stringify(['2026-09-01','2026-09-08'].map(items)), undo = undoStack.length;
+      const src = items('2026-09-01');
+      const err = moveEventItem('2026-09-01', src, src.findIndex(x=>x.text==='避難訓練'), '2026-09-08');
+      const it = items('2026-09-08')[2] || {};
+      check(G, '行事を動かす: 元の日と先の日', [err, items('2026-09-01').map(x=>x.text), items('2026-09-08').map(x=>x.text)], ['', ['始業式'], ['朝礼','研修','避難訓練']]);
+      check(G, '行事を動かす: 時刻・場所・保護者来校', [it.time && it.time.start, it.place && it.place.text, it.parent, it.annual], ['13:30', '体育館', true, false]);
+      check(G, '行事を動かす: 元の日に時刻・場所が残らない', [state.days['2026-09-01'].eventTimes, state.days['2026-09-01'].eventPlaces, state.days['2026-09-01'].parentVisit], [{}, {}, []]);
+      check(G, '行事を動かす: 元に戻す記録は1つ', undoStack.length - undo, 1);
+      state.days = JSON.parse(undoStack.pop());
+      check(G, '行事を動かす: 戻すと両方の日が元どおり', JSON.stringify(['2026-09-01','2026-09-08'].map(items)), before);
+      // 動かす先に同じ名前があるとき・祝日の名前は、動かさない
+      state.days['2026-09-08'].eventsMonthly = '避難訓練';
+      const s2 = items('2026-09-01'), hol = items('2026-09-21');
+      check(G, '行事を動かす: 同じ名前・祝日の名前は動かさない', [!!moveEventItem('2026-09-01', s2, 1, '2026-09-08'), items('2026-09-01').length, hol.length, !!moveEventItem('2026-09-21', hol, 0, '2026-09-08')], [true, 2, 1, true]);
+    });
     // 前の版の数え方「教科として数える」('subject')は、「授業として数える」+ 教科 になる
     withState(s=>{ s.periodCodes = [{code:'道', kind:'subject', subject:'道徳'}, {code:'1', kind:'lesson'}]; }, ()=>{
       check(G, '前の版の「教科として数える」', state.periodCodes.map(p=>[p.code, p.kind, p.subject]), [['道','lesson','道徳'], ['1','lesson','']]);
