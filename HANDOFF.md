@@ -509,3 +509,7 @@ Excel出力の関数(`exportTeacherMonthlyXlsx`等)は内部で`downloadBytes(by
 - `moveEventItem(fromKey, items, idx, toKey)` が両方の日を書き換える(動かせないときは理由の文を返す)。先の日の最後に足す。時刻・場所・保護者来校は行事名で覚えているので、先に同じ名前があるときは動かさない。祝日名(自動で出る行事)も動かさない。
 - 元に戻す(Ctrl+Z)が1回で済むよう、前後で `undoCoalesceActive=false` にして記録を1つだけ作る。
 - カレンダーは `eventMoveCalendarHtml`、ボタンの動きは `attachEventMoveHandlers`。今の年度の中だけで動かせる。tests/check.js に例がある。
+
+**2026-12-16 の変更: マスを選んだときに表が勝手に動かないようにした**
+- `fitGridHeight` は、測り直す前後で表の位置(scrollTop)を保つ。選んでいるマスが、枠が低くなって隠れるときだけ、見えるところまで動かす。中身の計算は `fitGridHeightCore`。
+- `pressHold`: マスを押してから放して0.2秒までの間に、ブラウザが表を動かしたら元に戻す。範囲の選択(別のマスまで引きずる)・ホイール・キー操作のときは止めない。

@@ -1093,7 +1093,7 @@
 // 同じ日に複数回更新した場合に見分けがつくよう、時刻まで含める。
 // 画面右上のバッジに表示するほか、保存時にデータファイルのmetaにも書き込まれるため、
 // 「このファイルはいつの時点のアプリで保存されたか」も後から確認できる。
-const APP_VERSION = '2026-12-16 14:00';
+const APP_VERSION = '2026-12-16 16:00';
 
 const DOW = ['日','月','火','水','木','金','土'];
 
@@ -3033,6 +3033,22 @@ setInterval(refreshFromDisk, 60*1000);
 // .next-month-box は家庭用の月間予定表の右側の「翌月の予定」(表と並んでいるので、同じ高さまでにして中で動かす)
 const FIT_BOX_SELECTOR = '#gridWrap, .preview-scroll, .ag-scroll, .next-month-box';
 function fitGridHeight(){
+  // 高さを測り直す途中で枠が一瞬だけ高くなり、下の方まで動かしていた表が勝手に戻って最後の行が隠れていたので、
+  // 表の位置を覚えておいて戻す。選んでいるマスが見えていたのに枠が低くなって隠れるときは、見えるところまでだけ動かす(2026-12-16)
+  const keep = [...document.querySelectorAll(FIT_BOX_SELECTOR)].filter(b=>b.offsetParent).map(b=>({b, top:b.scrollTop}));
+  const wrap = document.getElementById('gridWrap');
+  const a = document.activeElement;
+  const cell = (wrap && a && a.dataset && a.dataset.row!==undefined && wrap.contains(a)) ? a : null;
+  const viewBottom = ()=> wrap.getBoundingClientRect().top + wrap.clientTop + wrap.clientHeight;
+  const wasSeen = !!cell && cell.getBoundingClientRect().top < viewBottom();
+  fitGridHeightCore();
+  keep.forEach(({b, top})=>{ if(b.scrollTop !== top) b.scrollTop = top; });
+  if(wasSeen){
+    const r = cell.getBoundingClientRect();
+    if(r.top >= viewBottom()) wrap.scrollTop += Math.ceil(r.bottom - viewBottom());
+  }
+}
+function fitGridHeightCore(){
   // 2回測る: 横に並んだ枠(家庭用の月間予定表と翌月の予定)は、1回目では隣がまだ長いままで「下に続きがある」と見えてしまうため
   fitScrollBoxesOnce();
   const fitted = fitScrollBoxesOnce();
@@ -3637,6 +3653,31 @@ function attachGridHandlers(){
     if(b && b.r0===b.r1 && b.c0===b.c1 && a && a.tagName==='INPUT' && a.dataset.dl) showCandPop(a);
   });
 }
+
+// マスを押して選んだだけのときは、ブラウザが表を勝手に動かしても元の位置に戻す(2026-12-16 ユーザー
+// 「最下段に近い授業コマを選択すると、勝手にスクロールされ、見えなくなる」)。
+// 押したまま別のマスまで動かして範囲を選んでいるときと、ホイールを回したときは、ふつうに動かせるように止めない。
+let pressHold = null; // {wrap, top, left, pageY}
+let pressHoldTimer = null;
+function releasePressHold(){ clearTimeout(pressHoldTimer); pressHold = null; }
+document.addEventListener('mousedown', e=>{
+  releasePressHold();
+  const td = e.target.closest && e.target.closest('#gridTable td.cell');
+  const wrap = document.getElementById('gridWrap');
+  if(e.button===0 && td) pressHold = {wrap, top:wrap.scrollTop, left:wrap.scrollLeft, pageY:window.scrollY};
+}, true);
+document.addEventListener('mouseup', ()=>{ if(pressHold){ clearTimeout(pressHoldTimer); pressHoldTimer = setTimeout(releasePressHold, 200); } }, true);
+document.addEventListener('wheel', releasePressHold, {capture:true, passive:true});
+document.addEventListener('keydown', releasePressHold, true);
+document.addEventListener('scroll', ()=>{
+  if(!pressHold) return;
+  const b = selectionBounds();
+  if(b && (b.r0!==b.r1 || b.c0!==b.c1)){ releasePressHold(); return; }
+  const {wrap, top, left, pageY} = pressHold;
+  if(wrap.scrollTop !== top) wrap.scrollTop = top;
+  if(wrap.scrollLeft !== left) wrap.scrollLeft = left;
+  if(window.scrollY !== pageY) window.scrollTo(window.scrollX, pageY);
+}, true);
 
 function clearSelection(){
   selAnchor=null; selFocus=null;
@@ -6728,6 +6769,7 @@ document.getElementById('btnHolidayOvrSave').addEventListener('click', ()=>{
 document.getElementById('helpBody').innerHTML = `
   <h4>更新履歴</h4>
   <ul class="changelog">
+    <li><strong>2026-12-16</strong>: 予定入力で、下の方の授業コマを選ぶと表が勝手に動いて見えなくなることがあるのを直しました。</li>
     <li><strong>2026-12-16</strong>: 予定入力の右側のパネルに「ほかの日へ動かす」を追加しました。カレンダーで日を選ぶと、行事が時刻・場所・チェックごと、その日に動きます(Ctrl+Z で戻せます)</li>
     <li><strong>2026-12-16</strong>: 「📝 あとで入れること」の時期に「すぐ」を追加しました。どの月を表示していても一番上に出て、ボタンの数字が赤くなります</li>
     <li><strong>2026-12-16</strong>: 「📝 あとで入れること」の時期に「来年度の4月以降」を追加しました。新しい年度のファイルを作ると「4月ごろ」に変わります</li>
