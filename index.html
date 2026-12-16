@@ -999,6 +999,7 @@
       <label style="font-size:13px;">名前(ほかの先生の画面に「○○先生が編集中」と出ます)</label>
       <input type="text" id="pwNameInput" placeholder="例:山田" style="width:100%;font-size:15px;padding:8px;margin:4px 0 0;" autocomplete="off">
       <p id="pwError" style="color:#c0392b;font-size:12.5px;display:none;margin:6px 0 0;">名前を入れてください。</p>
+      <p id="pwStatus" role="status" style="font-size:13px;line-height:1.6;white-space:pre-line;display:none;margin:10px 0 0;"></p>
     </div>
     <div class="modal-foot">
       <button id="pwCancel">キャンセル</button>
@@ -1079,7 +1080,7 @@
 // 同じ日に複数回更新した場合に見分けがつくよう、時刻まで含める。
 // 画面右上のバッジに表示するほか、保存時にデータファイルのmetaにも書き込まれるため、
 // 「このファイルはいつの時点のアプリで保存されたか」も後から確認できる。
-const APP_VERSION = '2026-12-12 09:00';
+const APP_VERSION = '2026-12-16 09:00';
 
 const DOW = ['日','月','火','水','木','金','土'];
 
@@ -3546,7 +3547,7 @@ function attachGridHandlers(){
   table.querySelectorAll('.memo-btn').forEach(btn=>{
     btn.addEventListener('click', (e)=>{
       e.stopPropagation();
-      if(!editUnlocked){ openPasswordModal(); return; }
+      if(!editUnlocked){ startEditFlow(); return; }
       openMemoModal(btn.dataset.key, btn.dataset.daylabel);
     });
   });
@@ -3560,7 +3561,7 @@ function attachGridHandlers(){
   const bulkBtn = table.querySelector('#btnWeeklyDutyBulk');
   if(bulkBtn) bulkBtn.addEventListener('click', (e)=>{
     e.stopPropagation();
-    if(!editUnlocked){ openPasswordModal(); return; }
+    if(!editUnlocked){ startEditFlow(); return; }
     openWeeklyDutyModal();
   });
 
@@ -3737,7 +3738,7 @@ document.getElementById('pvMonthSelect').addEventListener('change', renderTeache
 document.getElementById('pvFamilyMonthSelect').addEventListener('change', renderFamilyPreview);
 document.querySelectorAll('.annual-opts input[type=checkbox]').forEach(cb=>{
   cb.addEventListener('change', (e)=>{
-    if(!editUnlocked){ e.target.checked = !e.target.checked; openPasswordModal(); return; }
+    if(!editUnlocked){ e.target.checked = !e.target.checked; startEditFlow(); return; }
     const audience = e.target.dataset.audience, opt = e.target.dataset.opt;
     state.annualSettings[audience][opt] = e.target.checked;
     markDirty();
@@ -6703,6 +6704,7 @@ document.getElementById('btnHolidayOvrSave').addEventListener('click', ()=>{
 document.getElementById('helpBody').innerHTML = `
   <h4>更新履歴</h4>
   <ul class="changelog">
+    <li><strong>2026-12-16</strong>: 「編集を始める」を押しても何も起きないように見えることがあったのを直しました。共有サーバーの返事を待っている間は「確認しています…」と出し、読めない・バックアップを取れないときは、理由を同じ画面の中に出します</li>
     <li><strong>2026-12-12</strong>: 授業時数の内訳に、「教科授業内の行事」と「授業枠外の時数」の列を、何も入れていないときもいつも出す(0)ようにしました。見出しは短く小さくしました</li>
     <li><strong>2026-12-11</strong>: 授業枠以外の時数のうち道徳・総合・特別活動の分は、必要時数との比較でその行の「授業外」の列(1学期・2学期・3学期・授業外・年間計)に入れ、年間計と過不足に入るようにしました</li>
     <li><strong>2026-12-11</strong>: 教育課程編成タブの「授業時数」の先頭に「授業枠以外の時数」(夏休みの活動などを時数に数える)を入れられるように。増やす時数の種類・学年ごとのコマ数・備考を入れると、内訳の右に離して出し、必要時数との比較では年間計に足します</li>
@@ -7016,12 +7018,13 @@ function applyLockUI(){
   }
 }
 function openPasswordModal(){
+  resetPwModal();
   document.getElementById('pwNameInput').value = loadEditorName();
   document.getElementById('pwError').style.display = 'none';
   document.getElementById('pwOverlay').classList.add('show');
   setTimeout(()=> document.getElementById('pwNameInput').focus(), 50);
 }
-function closePasswordModal(){ document.getElementById('pwOverlay').classList.remove('show'); }
+function closePasswordModal(){ resetPwModal(); document.getElementById('pwOverlay').classList.remove('show'); }
 
 //////////////////////// メモ(根拠)モーダル ////////////////////////
 let memoModalKey = null;
@@ -7598,47 +7601,100 @@ document.getElementById('btnUnlock').addEventListener('click', ()=>{
     refreshAll();
     refreshDataDirUI();
   } else {
-    // 見るだけの先生がフォルダを選ばずに開いているときは、ここでフォルダの許可を取る
-    prepareFolderForEdit().then(ok=>{ if(ok) openPasswordModal(); });
+    startEditFlow();
   }
 });
+// 編集を始める入口(「編集する」ボタンと、表のマスを押したとき)。
+// 見るだけの先生がフォルダを選ばずに開いているときは、ここでフォルダの許可を取る(取らないと、編集しても保存先がない)
+function startEditFlow(){
+  prepareFolderForEdit().then(ok=>{ if(ok) openPasswordModal(); })
+    .catch(e=>{ console.error(e); alert('編集の準備ができませんでした。ページを開き直して、もう一度試してください。\n理由: '+e.message); });
+}
 document.getElementById('pwCancel').addEventListener('click', closePasswordModal);
 document.getElementById('pwModalClose').addEventListener('click', closePasswordModal);
 document.getElementById('pwSubmit').addEventListener('click', submitPasswordUnlock);
-document.getElementById('pwNameInput').addEventListener('keydown', (e)=>{ if(e.key==='Enter') submitPasswordUnlock(); });
+document.getElementById('pwNameInput').addEventListener('keydown', (e)=>{ if(e.key==='Enter' && !e.isComposing) submitPasswordUnlock(); }); // 日本語の変換を決める Enter では始めない
 document.getElementById('btnEditLog').addEventListener('click', openEditLogModal);
 document.getElementById('editLogClose').addEventListener('click', ()=> document.getElementById('editLogOverlay').classList.remove('show'));
 
+// ---- 「編集を始める」を押したあと(2026-12-16 作り直し) ----
+// 以前は、共有サーバーの読み書きやバックアップが遅い・止まったときに、画面に何も出ないまま待ち続け、「押しても押せない」ように見えた。
+// また、確認の窓(confirm)をブラウザが出さない設定になると、何も言わずに中止していた。
+// → 待っている間は何をしているかを出し、時間切れを付け、確認は窓(confirm)ではなくこの画面の中に出す。
+const UNLOCK_TIMEOUT_MS = 15000; // サーバーの返事を待つ長さ(ミリ秒)
+let pwRun = 0;        // 何回目の「編集を始める」か。途中で閉じたら番号を進めて、前の続きが動かないようにする
+let pwAnswer = null;  // 画面の中の確認に答えるための関数(確認中だけ入る)
+function withTimeout(promise, ms){
+  let t;
+  return Promise.race([promise, new Promise((_,ng)=>{ t = setTimeout(()=>ng(new Error('共有サーバーから返事がありません')), ms); })]).finally(()=>clearTimeout(t));
+}
+function setPwStatus(text, warn){
+  const el = document.getElementById('pwStatus');
+  el.textContent = text || ''; el.style.display = text ? 'block' : 'none';
+  el.style.color = warn ? '#8a1f17' : 'var(--ink-soft)';
+}
+function setPwButton(label, busy){ const b = document.getElementById('pwSubmit'); b.textContent = label; b.disabled = !!busy; }
+function resetPwModal(){
+  pwRun++;
+  if(pwAnswer){ const f = pwAnswer; pwAnswer = null; f(false); }
+  setPwStatus(''); setPwButton('編集を始める', false);
+  document.getElementById('pwNameInput').disabled = false;
+}
+// 画面の中で確認する。ボタンをもう一度押したら true、キャンセル・閉じるで false
+function askInPwModal(text){
+  setPwStatus(text, true); setPwButton('このまま編集を始める', false);
+  return new Promise(res=>{ pwAnswer = res; });
+}
 async function submitPasswordUnlock(){
-  const editorName = document.getElementById('pwNameInput').value.trim();
-  if(!editorName){ document.getElementById('pwError').style.display='block'; document.getElementById('pwNameInput').focus(); return; }
-  if(viewOnly){ closePasswordModal(); alert('見るだけで開いているファイルは編集できません。いつものファイルに戻すときは、画面上部の「この内容に戻す」を押してください。'); return; }
-  {
+  if(pwAnswer){ const f = pwAnswer; pwAnswer = null; f(true); return; } // 確認への答え
+  if(document.getElementById('pwSubmit').disabled) return;              // 確認している途中
+  const nameInput = document.getElementById('pwNameInput');
+  const editorName = nameInput.value.trim();
+  if(!editorName){ document.getElementById('pwError').style.display='block'; nameInput.focus(); return; }
+  document.getElementById('pwError').style.display = 'none';
+  if(viewOnly){ setPwStatus('見るだけで開いているファイルは編集できません。いつものファイルに戻すときは、画面上部の「この内容に戻す」を押してください。', true); return; }
+  const run = ++pwRun;
+  const busy = text => { setPwStatus(text); setPwButton('お待ちください…', true); };
+  nameInput.disabled = true;
+  try{
     // 職場サーバー等で共有している場合、他の場所で編集中でないかをファイルから直接確認する
     // (このタブが最後に読み込んだ内容が古い可能性があるため、fileHandleから読み直す)。
     if(fileHandle){
+      busy('ほかの先生が編集していないか、ファイルを確認しています…');
+      let file = null, freshText = '', fresh = null, readErr = null;
       try{
-        const file = await fileHandle.getFile();
-        const freshText = await file.text();
-        const fresh = parseDataText(freshText);
-        if(isEditLockFresh(fresh.editLock)){
-          const mins = Math.max(1, Math.round((Date.now() - new Date(fresh.editLock.since).getTime())/60000));
-          const who = fresh.editLock.by ? fresh.editLock.by+'先生が' : '別の場所で';
-          const proceed = confirm(`⚠ 警告: 現在、${who}このファイルを編集中です(${mins}分前から)。\n\nこのまま編集を始めると、相手が入力した内容が上書きされて失われるおそれがあります。\n\n本当にこのまま編集を続けますか？`);
-          if(!proceed) return;
-        }
-        // 開いたあとにほかの場所で保存されていたら、その最新の内容から編集を始める。
-        // (以前は読み直さずに古い内容のまま編集が始まり、自動保存で相手の変更を消してしまうことがあった。2026-10-26)
-        if(file.lastModified !== lastKnownModified){
-          loadStateFromText(freshText);
-          lastKnownModified = file.lastModified; saveConflict = false;
-        }
-      }catch(e){ /* 読み直しに失敗した場合は確認をスキップして続行する */ }
+        await withTimeout((async()=>{ file = await fileHandle.getFile(); freshText = await file.text(); fresh = parseDataText(freshText); })(), UNLOCK_TIMEOUT_MS);
+      }catch(e){ readErr = e; }
+      if(run !== pwRun) return; // 待っている間に閉じられた
+      if(readErr){
+        // 読めないまま編集すると、ほかの先生の変更を消すおそれがあるので始めない
+        setPwStatus(`データのファイルを読めなかったので、編集を始めていません。\n理由: ${readErr.message}\n共有サーバーにつながっているか確かめて、もう一度「編集を始める」を押してください。直らないときは、ページを開き直してください。`, true);
+        return;
+      }
+      if(isEditLockFresh(fresh.editLock)){
+        const mins = Math.max(1, Math.round((Date.now() - new Date(fresh.editLock.since).getTime())/60000));
+        const by = fresh.editLock.by;
+        const ok = await askInPwModal(by === editorName
+          ? `${by}先生の名前で編集中の印が残っています(${mins}分前)。\nさきほど自分で編集していて、画面を閉じただけなら、このまま始めて大丈夫です。ほかのパソコンやタブで開いたままなら、先にそちらで「編集を終える」を押してください。`
+          : `${by ? by+'先生が' : '別の場所で'}このファイルを編集中です(${mins}分前から)。\nこのまま始めると、相手が入力した内容が上書きされて失われるおそれがあります。`);
+        if(!ok || run !== pwRun) return;
+      }
+      // 開いたあとにほかの場所で保存されていたら、その最新の内容から編集を始める。
+      // (以前は読み直さずに古い内容のまま編集が始まり、自動保存で相手の変更を消してしまうことがあった。2026-10-26)
+      if(file.lastModified !== lastKnownModified){
+        loadStateFromText(freshText);
+        lastKnownModified = file.lastModified; saveConflict = false;
+      }
+      // 編集を始める前の状態を、その日のうちに1つだけバックアップに取る(共通ルール)
+      busy('今日のバックアップを確かめています…');
+      let backupErr = null;
+      try{ await withTimeout(ensureDailyBackup(), UNLOCK_TIMEOUT_MS); }catch(e){ backupErr = e; }
+      if(run !== pwRun) return;
+      if(backupErr){
+        const ok = await askInPwModal(`今日のバックアップを取れませんでした。\n理由: ${backupErr.message}\nバックアップがなくても、編集はできます。`);
+        if(!ok || run !== pwRun) return;
+      }
     }
-    // 編集を始める前の状態を、その日のうちに1つだけバックアップに取る(共通ルール)
-    try{ await ensureDailyBackup(); }
-    catch(e){ if(!confirm('バックアップを取れませんでした('+e.message+')。\nこのまま編集を始めますか？')) return; }
-    refreshDataDirUI(); // 設定タブのバックアップの件数を新しくする
     editUnlocked = true;
     saveEditorName(editorName);
     const nowIso = new Date().toISOString();
@@ -7652,6 +7708,14 @@ async function submitPasswordUnlock(){
     applyLockUI();
     refreshAll();
     markDirty();
+    refreshDataDirUI(); // 設定タブのバックアップの件数を新しくする
+  }catch(e){
+    console.error(e);
+    if(editUnlocked){ closePasswordModal(); alert('編集は始まりましたが、画面の表示で問題が起きました。ページを開き直してください。\n理由: '+e.message); }
+    else if(run === pwRun) setPwStatus(`編集を始められませんでした。\n理由: ${e.message}\nページを開き直して、もう一度試してください。`, true);
+  }finally{
+    // 失敗して画面が残っているときは、もう一度押せるように戻す
+    if(run === pwRun && !editUnlocked){ setPwButton('編集を始める', false); nameInput.disabled = false; }
   }
 }
 
@@ -7863,7 +7927,7 @@ if(location.hash === '#check'){
 }
 
 document.getElementById('btnResetWidths').addEventListener('click', ()=>{
-  if(!editUnlocked){ openPasswordModal(); return; }
+  if(!editUnlocked){ startEditFlow(); return; }
   if(!confirm('すべての列幅を既定のサイズに戻します。よろしいですか？')) return;
   state.colWidths = {};
   markDirty();
@@ -8071,7 +8135,7 @@ function openBulkAttendFillModal(){
 }
 function closeBulkAttendFillModal(){ document.getElementById('bulkAttendFillOverlay').classList.remove('show'); }
 document.getElementById('btnBulkAttendFill').addEventListener('click', ()=>{
-  if(!editUnlocked){ openPasswordModal(); return; }
+  if(!editUnlocked){ startEditFlow(); return; }
   openBulkAttendFillModal();
 });
 document.getElementById('bulkAttendFillClose').addEventListener('click', closeBulkAttendFillModal);
