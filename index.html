@@ -1093,7 +1093,7 @@
 // 同じ日に複数回更新した場合に見分けがつくよう、時刻まで含める。
 // 画面右上のバッジに表示するほか、保存時にデータファイルのmetaにも書き込まれるため、
 // 「このファイルはいつの時点のアプリで保存されたか」も後から確認できる。
-const APP_VERSION = '2026-12-16 16:00';
+const APP_VERSION = '2026-12-17 10:00';
 
 const DOW = ['日','月','火','水','木','金','土'];
 
@@ -4459,6 +4459,55 @@ function exportStackedMonthsXlsx(audience, selectedMonths, markReferenceAfterFir
 }
 
 //////////////////////// Excel出力: 年間予定表 ////////////////////////
+// 日の行の高さと、行事の列の幅(2026-12-17 ユーザー「年間行事予定表の欄に入りきらず、かけているところがある」)。
+// 以前は高さが 26pt(8ptの文字で2行分)で固定だったので、3行以上になる日は下が欠けていた。行数に合わせて、その行だけ高くする。
+// A3横1枚に縮めて印刷するので、表が大きくなるほど文字は小さくなる。そこで
+//  1. 縦に入りきらないときは、行事がどの月も1行以下の行を詰める
+//  2. 行事の列の幅をいくつか試し、印刷の文字が一番大きくなる幅にする(ふつうの年は初めの 18 のまま)
+// 寸法は、書き出したファイルを本物の Excel で開いて測った値。
+const ANNUAL_XLSX = {
+  ROW_H:26, MIN_ROW_H:18,            // ふつうの行の高さ・詰めるときの高さ(1行分)(pt)
+  COL_W:18, COL_W_MAX:28,            // 行事の列の幅(Excel の文字数)
+  PT_PER_W:5.25, DAY_COLS_PT:25.5,   // 列の幅1あたりの pt・「日」「曜」の2列の pt
+  TEXT_MARGIN:14,                    // 列の幅のうち、文字を入れられないとみなす分(余白・禁則・印刷時のずれ)
+  OTHER_H:44 + 22 + 20 + 26*3,       // 日の行以外の高さ(タイトル・出力日・見出し・月計など3行)
+  PAGE_W:1161, PAGE_H:798 };         // A3横の、余白を除いた大きさ(pt)
+// 折り返したあとの高さ(pt)を見積もる。cell は {v} か {runs:[{text,sz}]}(保護者来校の行事は大きい文字)
+function annualCellTextHeight(cell, colW){
+  const maxW = colW*ANNUAL_XLSX.PT_PER_W - ANNUAL_XLSX.TEXT_MARGIN;
+  const runs = cell.runs || [{text:String(cell.v||''), sz:8}];
+  let total = 0, w = 0, sz = 0;
+  const endLine = ()=>{ const s = sz||8; total += s*(s>8 ? 1.75 : 1.6); w = 0; sz = 0; }; // 8ptで1行12.75pt、9.5ptで16.5pt
+  runs.forEach(r=>{ for(const ch of r.text){
+    if(ch==='\n'){ endLine(); continue; }
+    const cw = r.sz * (/[\x20-\x7e\uff61-\uff9f]/.test(ch) ? 0.65 : 1); // 半角
+    if(w + cw > maxW) endLine();
+    w += cw; sz = Math.max(sz, r.sz);
+  } });
+  endLine();
+  return total;
+}
+// 日の行(grid の firstRow から count 行)に高さ(ht)を付け、行事の列の幅を返す
+function fitAnnualRows(grid, firstRow, count){
+  const A = ANNUAL_XLSX, rows = grid.slice(firstRow, firstRow+count);
+  let best = null;
+  for(let colW=A.COL_W; colW<=A.COL_W_MAX; colW++){
+    const need = rows.map(row=> Math.max(0, ...row.filter((c,i)=> i%3===2 && c).map(c=>annualCellTextHeight(c, colW))));
+    const hs = need.map(h=> Math.max(A.ROW_H, Math.ceil(h)));
+    const scaleW = A.PAGE_W / (12*(A.DAY_COLS_PT + colW*A.PT_PER_W));
+    const total = ()=> hs.reduce((a,b)=>a+b, A.OTHER_H);
+    const over = total() - A.PAGE_H/scaleW;
+    const slim = need.map((h,i)=>i).filter(i=> need[i] <= A.MIN_ROW_H);
+    if(over > 0 && slim.length){
+      const h = Math.max(A.MIN_ROW_H, Math.floor(A.ROW_H - over/slim.length));
+      slim.forEach(i=>{ hs[i] = h; });
+    }
+    const scale = Math.min(scaleW, A.PAGE_H/total());
+    if(!best || scale > best.scale + 0.005) best = {colW, hs, scale};
+  }
+  rows.forEach((row,i)=>{ row.ht = best.hs[i]; });
+  return best.colW;
+}
 function buildAnnualExportGrid(fy, audience){
   const months = fiscalMonthList(fy);
   const maxDim = 31;
@@ -4560,8 +4609,10 @@ function buildAnnualExportGrid(fy, audience){
     merges.push(`${colLetter(base+1)}${sumRowBase+3}:${colLetter(base+3)}${sumRowBase+3}`);
   });
 
+  const evColW = fitAnnualRows(grid, HEAD+1, maxDim);
+
   const colWidths = [];
-  months.forEach(()=>{ colWidths.push(2.5,2.5,18); });
+  months.forEach(()=>{ colWidths.push(2.5,2.5,evColW); });
   return {grid, merges, colWidths};
 }
 function exportAnnualXlsx(audience){
@@ -4570,7 +4621,7 @@ function exportAnnualXlsx(audience){
   const label = audience==='teacher' ? '教員用' : '家庭用';
   // 印刷の既定を横向き(landscape)にする。日・曜の列は狭くして年間行事欄を広く見せる。
   // タイトルは2行になるため行の高さを広げ、日ごとの行も画面表示と同程度(約1.8倍)に広げる。
-  const bytes = buildXlsxBytes([{name:'年間予定表', grid, merges, colWidths, pageOpts:{paperSize:8, orientation:'landscape', titleRowHeight:44, bodyRowHeight:26, headerRowCount:1}}]);
+  const bytes = buildXlsxBytes([{name:'年間予定表', grid, merges, colWidths, pageOpts:{paperSize:8, orientation:'landscape', titleRowHeight:44, bodyRowHeight:ANNUAL_XLSX.ROW_H, headerRowCount:1}}]);
   downloadBytes(bytes, `${state.meta.schoolName||'行事予定'}_年間予定表_${label}.xlsx`);
 }
 
@@ -6769,6 +6820,7 @@ document.getElementById('btnHolidayOvrSave').addEventListener('click', ()=>{
 document.getElementById('helpBody').innerHTML = `
   <h4>更新履歴</h4>
   <ul class="changelog">
+    <li><strong>2026-12-17</strong>: 年間予定表のExcelで、行事が多い日・名前が長い日の文字が欄の下で切れていたのを直しました。その日の行だけ高くなります(A3で1枚のまま)。</li>
     <li><strong>2026-12-16</strong>: 予定入力で、下の方の授業コマを選ぶと表が勝手に動いて見えなくなることがあるのを直しました。</li>
     <li><strong>2026-12-16</strong>: 予定入力の右側のパネルに「ほかの日へ動かす」を追加しました。カレンダーで日を選ぶと、行事が時刻・場所・チェックごと、その日に動きます(Ctrl+Z で戻せます)</li>
     <li><strong>2026-12-16</strong>: 「📝 あとで入れること」の時期に「すぐ」を追加しました。どの月を表示していても一番上に出て、ボタンの数字が赤くなります</li>
