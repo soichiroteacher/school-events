@@ -185,6 +185,26 @@
       const {grid} = buildAnnualExportGrid(2026, 'teacher');
       check(G, '年間Excel: 行の高さ(欠けない・短い日はそのまま)', [grid[3].ht >= 3*12.75, grid[10].ht <= 26], [true, true]);
     });
+    // 授業コマの変更の記録(2026-12-17)
+    {
+      const savedLog = [periodLogBase, periodLogSession, periodLogBy];
+      withState(s=>{ const r = emptyDayRecord(); r.periods.g1 = ['1','2','3','4','5','6']; s.days['2026-09-01'] = r; }, ()=>{
+        const set = (d,f,v)=> setFieldValue(d, f, v), short = ()=> state.periodLog.map(e=> e.bulk ? ['まとめて', e.bulk, e.d, e.d2] : [e.by, e.d, e.g, periodDiff(e.a, e.b)]);
+        startPeriodLog('A', '見本');
+        set('2026-09-01','g1p2','総'); recordPeriodChanges();
+        set('2026-09-01','g1p3',''); set('2026-09-02','g2p1','行'); recordPeriodChanges(); recordPeriodChanges();
+        check(G, '授業の記録: 同じ日は1件にまとまる', short(), [['見本','2026-09-01',1,[[1,'2','総'],[2,'3','']]], ['見本','2026-09-02',2,[[0,'','行']]]]);
+        set('2026-09-02','g2p1',''); recordPeriodChanges();
+        check(G, '授業の記録: 元に戻したら消える', short(), [['見本','2026-09-01',1,[[1,'2','総'],[2,'3','']]]]);
+        startPeriodLog('B', '試験'); set('2026-09-01','g1p2','2'); recordPeriodChanges();
+        check(G, '授業の記録: 別の編集は別の件・新しい順', short().map(x=>x[0]), ['試験','見本']);
+        for(let d=1; d<=28; d++) [10,11].forEach(m=> [1,2,3].forEach(g=> set(dkey(2026,m,d), 'g'+g+'p1', '1')));
+        recordPeriodChanges();
+        check(G, '授業の記録: 大量の変更は1件', short()[0], ['まとめて', 168, '2026-10-01', '2026-11-28']);
+        check(G, '授業の記録: 読み直しても残る', normalizePeriodLog(JSON.parse(JSON.stringify(state.periodLog))), state.periodLog);
+      });
+      [periodLogBase, periodLogSession, periodLogBy] = savedLog;
+    }
     // 行事をほかの日へ動かす(2026-12-16): 時刻・場所・保護者来校も一緒に動き、先の行事の後ろに付く。Ctrl+Z 1回で両方の日が戻る
     withState(s=>{
       s.days['2026-09-01'] = {eventsAnnual:'始業式', eventsMonthly:'避難訓練', parentVisit:['避難訓練'], eventTimes:{'避難訓練':{start:'13:30', end:'', monthly:true, annual:false}}, eventPlaces:{'避難訓練':{text:'体育館', monthly:true, annual:false}}};

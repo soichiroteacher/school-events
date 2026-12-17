@@ -336,6 +336,11 @@
   .modal-body{padding:16px 18px;max-height:72vh;overflow-y:auto;}
   .modal-foot{padding:12px 18px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:8px;}
   table.edit-log-table{border-collapse:collapse;width:100%;font-size:13.5px;}
+  table.period-log-table td:nth-child(-n+4){white-space:nowrap;}
+  table.edit-log-table thead th{position:sticky;top:0;z-index:1;background:#f3f5f4;white-space:nowrap;}
+  .pl-one{display:inline-block;margin-right:14px;white-space:nowrap;}
+  .pl-empty{color:var(--ink-soft);}
+  button.pl-go{font-size:13px;padding:2px 8px;margin:0;}
   table.edit-log-table th, table.edit-log-table td{border:1px solid var(--line-soft);padding:5px 8px;text-align:left;}
   .help-sample{display:flex;gap:12px;align-items:center;margin:0 18px;padding:10px 12px;background:#eef6f3;border:1px solid var(--line-soft);border-radius:8px;font-size:13px;line-height:1.6;}
   .help-sample button{white-space:nowrap;}
@@ -1052,10 +1057,14 @@
 </div>
 
 <div class="overlay" id="editLogOverlay">
-  <div class="modal" style="max-width:520px;">
+  <div class="modal" style="max-width:760px;">
     <div class="modal-head"><h3>編集の記録(新しい順)</h3><button class="ghost" id="editLogClose">✕ 閉じる</button></div>
-    <div class="modal-body" id="editLogBody"></div>
-    <div class="modal-foot" style="font-size:12.5px;color:var(--ink-soft);">だれが・いつ編集したかだけを記録しています(何を変えたかは記録しません)。新しいものから200件まで残ります。</div>
+    <div id="editLogTabs" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 18px 0;">
+      <button type="button" data-view="period">授業コマの変更</button><button type="button" data-view="who">だれが・いつ編集したか</button>
+      <label id="periodLogMonthLabel" style="font-size:13px;margin-left:8px;"><input type="checkbox" id="periodLogMonthOnly"> <span id="periodLogMonthText"></span></label>
+    </div>
+    <div class="modal-body" id="editLogBody" style="max-height:62vh;padding-top:0;margin-top:12px;"></div>
+    <div class="modal-foot" id="editLogNote" style="display:block;font-size:12.5px;color:var(--ink-soft);"></div>
   </div>
 </div>
 
@@ -1093,7 +1102,7 @@
 // 同じ日に複数回更新した場合に見分けがつくよう、時刻まで含める。
 // 画面右上のバッジに表示するほか、保存時にデータファイルのmetaにも書き込まれるため、
 // 「このファイルはいつの時点のアプリで保存されたか」も後から確認できる。
-const APP_VERSION = '2026-12-17 10:00';
+const APP_VERSION = '2026-12-17 14:00';
 
 const DOW = ['日','月','火','水','木','金','土'];
 
@@ -1313,6 +1322,7 @@ function emptyState(){
     eventHourEntries:[], // 教科授業内に実施する行事(授業中に行う身体計測など)の時数を学年ごとに手入力する一覧。{id, label:'', g1:0, g2:0, g3:0}
                          // 教育課程編成タブで、学校行事の時数に足し、授業時数(必要時数との比較)からは引く(2026-12-10。以前は {hours} 1つだけ)
     editLog:[],          // 編集の記録。誰が・いつ編集したかだけ。{by, start, end}(ISO文字列)。新しい順に200件まで(共通ルール)
+    periodLog:[],        // 授業コマの変更の記録(2026-12-17)。形は recordPeriodChanges の上の説明
     editLock:{ active:false, since:null, by:'', session:'' }, // 職場サーバー等で共有した場合の簡易ロック表示用。編集モード中は自動保存のたびにsinceを更新し、一定時間更新がなければ失効扱いにする
     days:{},             // "YYYY-MM-DD" -> dayRecord
     presets: defaultPresets(),
@@ -1448,6 +1458,7 @@ function normalizeState(obj){
   }
   // 編集の記録(2026-10-30 追加)。古いファイルにはないので空の記録にする
   obj.editLog = Array.isArray(obj.editLog) ? obj.editLog.filter(e=>e && typeof e==='object' && typeof e.start==='string').map(e=>({ by:String(e.by||''), start:e.start, end:typeof e.end==='string'?e.end:e.start })).slice(0,200) : [];
+  obj.periodLog = normalizePeriodLog(obj.periodLog); // 授業コマの変更の記録(2026-12-17 追加)
   // 教科の一覧(2026-12-10 追加)。古いデータにはないので、学習指導要領の教科にする
   const oldSubjectCodes = (Array.isArray(obj.subjects) ? obj.subjects : []).filter(x=>x && x.code && x.name).map(x=>[String(x.code).trim(), String(x.name).trim()]);
   obj.subjects = normalizeSubjects(obj.subjects);
@@ -1801,12 +1812,108 @@ const EDITOR_NAME_KEY = 'schoolEvents.editorName';
 function loadEditorName(){ try{ return localStorage.getItem(EDITOR_NAME_KEY)||''; }catch(e){ return ''; } }
 function saveEditorName(n){ try{ localStorage.setItem(EDITOR_NAME_KEY, n); }catch(e){} }
 function fmtLogTime(iso){ const d=new Date(iso); if(isNaN(d)) return ''; return d.getFullYear()+'/'+(d.getMonth()+1)+'/'+d.getDate()+' '+pad2(d.getHours())+':'+pad2(d.getMinutes()); }
-function openEditLogModal(){
+//////////////////////// 授業コマの変更の記録(2026-12-17) ////////////////////////
+// ユーザー「授業コマの編集履歴を残せますか。最近何を編集したか確認したいです」。
+// state.periodLog: [{t:時刻, by:名前, s:その編集を始めた時刻, d:日付, g:学年(1〜4), a:前の①〜⑥, b:後の①〜⑥}](新しい順。a・b は「1|2|3||5|6」の形)
+//   一度にたくさん変えたときは、1件ずつではなく {t, by, s, bulk:コマ数, d:最初の日, d2:最後の日} の1件にまとめる(記号の置き換えなどで、ほかの記録が押し出されるのを防ぐ)。
+// 入力のたびではなく、保存するときに「前に記録したときの授業」と比べて作る。
+// 手入力・貼り付け・まとめて入力・元に戻す(Ctrl+Z)など、どの方法で変えても漏れず、打っている途中の文字も残らないため。
+const PERIOD_LOG_MAX = 1500;      // 残す件数(1件=1日の1学年分)
+const PERIOD_LOG_BULK_OVER = 150; // 一度の保存でこの件数を超えたら、まとめて1件にする
+let periodLogBase = null;         // 前に記録したときの授業 {'2026-09-01|1':'1|2|3|4|5|6'}。編集していないときは null
+let periodLogSession = '', periodLogBy = '';
+let periodLogView = 'period';     // 「編集の記録」で見ている表('period'=授業コマの変更 / 'who'=だれが・いつ)
+function normalizePeriodLog(list){
+  const isDay = v => /^\d{4}-\d{2}-\d{2}$/.test(v||'');
+  return (Array.isArray(list) ? list : []).filter(e=> e && typeof e==='object' && typeof e.t==='string' && isDay(e.d)
+      && (e.bulk>0 ? isDay(e.d2) : ([1,2,3,4].includes(e.g) && typeof e.a==='string' && typeof e.b==='string')))
+    .map(e=> e.bulk>0 ? {t:e.t, by:String(e.by||''), s:String(e.s||''), bulk:Number(e.bulk), d:e.d, d2:e.d2}
+                      : {t:e.t, by:String(e.by||''), s:String(e.s||''), d:e.d, g:e.g, a:e.a, b:e.b}).slice(0, PERIOD_LOG_MAX);
+}
+function periodSnapshot(days){
+  const out = {};
+  Object.keys(days||{}).forEach(d=>{
+    const ps = days[d] && days[d].periods; if(!ps) return;
+    for(let g=1; g<=4; g++){
+      const arr = [0,1,2,3,4,5].map(i=> String((ps['g'+g]||[])[i]||'').trim());
+      if(arr.some(v=>v)) out[d+'|'+g] = arr.join('|');
+    }
+  });
+  return out;
+}
+function periodDiff(a, b){ // [何時間目(0〜5), 前, 後]
+  const x = a.split('|'), y = b.split('|');
+  return [0,1,2,3,4,5].filter(i=> (x[i]||'')!==(y[i]||'')).map(i=>[i, x[i]||'', y[i]||'']);
+}
+// 編集を始めたときに呼ぶ(ここからの変更を記録する)
+function startPeriodLog(sessionIso, by){ periodLogSession = sessionIso; periodLogBy = by; periodLogBase = periodSnapshot(state.days); }
+// 保存するとき・記録の画面を開くときに呼ぶ
+function recordPeriodChanges(){
+  if(!periodLogBase) return;
+  const EMPTY = '|||||';
+  const now = periodSnapshot(state.days), t = new Date().toISOString();
+  const keys = [...new Set(Object.keys(periodLogBase).concat(Object.keys(now)))].filter(k=> (periodLogBase[k]||EMPTY)!==(now[k]||EMPTY)).sort();
+  if(!keys.length) return;
+  let log = state.periodLog || [];
+  if(keys.length > PERIOD_LOG_BULK_OVER){
+    const n = keys.reduce((s,k)=> s + periodDiff(periodLogBase[k]||EMPTY, now[k]||EMPTY).length, 0);
+    log = [{t, by:periodLogBy, s:periodLogSession, bulk:n, d:keys[0].slice(0,10), d2:keys[keys.length-1].slice(0,10)}].concat(log);
+  } else {
+    const added = [];
+    keys.forEach(k=>{
+      const d = k.slice(0,10), g = Number(k.slice(11));
+      // 同じ編集の中で同じ日・同じ学年を何度も直したときは、1件にまとめる(最初の内容 → 最後の内容)。元に戻したら記録も消す。
+      // 間にまとめての変更があるときは、順番が分からなくなるので、まとめない
+      const bulkAt = log.findIndex(e=> e.bulk), at = log.findIndex(e=> !e.bulk && e.s===periodLogSession && e.d===d && e.g===g);
+      const join = at>=0 && (bulkAt<0 || at<bulkAt);
+      const a = join ? log[at].a : (periodLogBase[k]||EMPTY), b = now[k]||EMPTY;
+      if(join) log = log.filter((e,i)=> i!==at);
+      if(a!==b) added.push({t, by:periodLogBy, s:periodLogSession, d, g, a, b});
+    });
+    log = added.concat(log);
+  }
+  state.periodLog = log.slice(0, PERIOD_LOG_MAX);
+  periodLogBase = now;
+}
+function periodLogTableHtml(monthOnly){
+  const {year, month} = currentSelectedYM();
+  const ym = `${year}-${pad2(month)}`;
+  const list = (state.periodLog||[]).filter(e=> !monthOnly || (e.bulk ? (e.d.slice(0,7)<=ym && ym<=e.d2.slice(0,7)) : e.d.slice(0,7)===ym));
+  if(!list.length) return `<p>${monthOnly ? month+'月の授業コマの変更は、' : 'まだ'}記録がありません。</p>`;
+  const dayText = d=>{ const [y,m,dd] = d.split('-').map(Number); return `${m}/${dd}(${DOW[new Date(y,m-1,dd).getDay()]})`; };
+  const val = v=> v==='' ? '<span class="pl-empty">空欄</span>' : `<b>${escapeHtml(v)}</b>`;
+  const grade = g=> g<=3 ? g+'年' : escapeHtml(state.meta.supportClassName||'5組');
+  return '<table class="edit-log-table period-log-table"><thead><tr><th>変えた時刻</th><th>名前</th><th>授業の日</th><th>学年</th><th>変えた内容(前 → 後)</th></tr></thead><tbody>'
+    + list.map(e=> `<tr><td>${fmtLogTime(e.t)}</td><td>${escapeHtml(e.by||'(名前なし)')}</td>` + (e.bulk
+        ? `<td>${dayText(e.d)}〜${dayText(e.d2)}</td><td></td><td>まとめて ${e.bulk}コマを変更</td>`
+        : `<td><button type="button" class="pl-go" data-d="${e.d}" data-f="g${e.g}p${(periodDiff(e.a,e.b)[0]||[0])[0]+1}" title="予定入力でこの日を開く">${dayText(e.d)}</button></td><td>${grade(e.g)}</td><td>${periodDiff(e.a,e.b).map(([i,a,b])=> `<span class="pl-one">${'①②③④⑤⑥'[i]} ${val(a)} → ${val(b)}</span>`).join('')}</td>`) + '</tr>').join('') + '</tbody></table>';
+}
+function editWhoTableHtml(){
   const log = (state.editLog||[]);
-  const body = document.getElementById('editLogBody');
-  body.innerHTML = log.length ? '<table class="edit-log-table"><tr><th>名前</th><th>日付・始めた時刻</th><th>最後に保存した時刻</th></tr>'+
-    log.map(e=>{ const en=new Date(e.end); return `<tr><td>${escapeHtml(e.by||'(名前なし)')}</td><td>${fmtLogTime(e.start)}</td><td>${isNaN(en)?'':pad2(en.getHours())+':'+pad2(en.getMinutes())}</td></tr>`; }).join('')+'</table>'
+  return log.length ? '<table class="edit-log-table"><thead><tr><th>名前</th><th>日付・始めた時刻</th><th>最後に保存した時刻</th></tr></thead><tbody>'+
+    log.map(e=>{ const en=new Date(e.end); return `<tr><td>${escapeHtml(e.by||'(名前なし)')}</td><td>${fmtLogTime(e.start)}</td><td>${isNaN(en)?'':pad2(en.getHours())+':'+pad2(en.getMinutes())}</td></tr>`; }).join('')+'</tbody></table>'
     : '<p>まだ記録はありません。</p>';
+}
+function renderEditLogModal(){
+  const isPeriod = periodLogView==='period';
+  document.querySelectorAll('#editLogTabs button').forEach(b=>{ b.classList.toggle('primary', b.dataset.view===periodLogView); b.classList.toggle('ghost', b.dataset.view!==periodLogView); });
+  document.getElementById('periodLogMonthLabel').style.display = isPeriod ? '' : 'none';
+  document.getElementById('periodLogMonthText').textContent = currentSelectedYM().month + '月の授業だけ';
+  const body = document.getElementById('editLogBody');
+  body.innerHTML = isPeriod ? periodLogTableHtml(document.getElementById('periodLogMonthOnly').checked) : editWhoTableHtml();
+  body.scrollTop = 0;
+  document.getElementById('editLogNote').textContent = isPeriod
+    ? `授業コマを、いつ・だれが・何から何に変えたかの記録です(2026年12月17日の版から)。日付を押すと、その日を開きます。新しいものから${PERIOD_LOG_MAX}件まで残ります。`
+    : 'だれが・いつ編集したかの記録です。新しいものから200件まで残ります。';
+  body.querySelectorAll('.pl-go').forEach(b=> b.addEventListener('click', ()=>{
+    const [y,m,d] = b.dataset.d.split('-').map(Number);
+    document.getElementById('editLogOverlay').classList.remove('show');
+    jumpToDay(y, m, d, b.dataset.f);
+  }));
+}
+function openEditLogModal(){
+  recordPeriodChanges(); // まだ保存していない変更も見えるように
+  renderEditLogModal();
   document.getElementById('editLogOverlay').classList.add('show');
 }
 function isEditLockFresh(lock){
@@ -1881,6 +1988,7 @@ async function writeToHandle(handle){
   }
   saveConflict = false;
   stampSaveMeta();
+  recordPeriodChanges();
   if(myEditLogEntry && !sampleMode) myEditLogEntry.end = new Date().toISOString();
   const writable = await handle.createWritable();
   await writable.write(toDataJsText(state, handle.name));
@@ -2328,6 +2436,12 @@ function generateSampleState(){
     { by:'試験 太郎', start:'2026-04-08T16:05:00+09:00', end:'2026-04-08T16:30:00+09:00' },
     { by:'見本 花子', start:'2026-04-03T10:12:00+09:00', end:'2026-04-03T11:02:00+09:00' }
   ];
+  // 授業コマの変更の記録の見本(2026-12-17)
+  s.periodLog = [
+    { t:'2026-04-10T15:46:00+09:00', by:'見本 花子', s:'2026-04-10T15:20:00+09:00', d:'2026-04-14', g:2, a:'1|2|3|4|5|6', b:'1|2|3|4|5|総' },
+    { t:'2026-04-10T15:31:00+09:00', by:'見本 花子', s:'2026-04-10T15:20:00+09:00', d:'2026-04-10', g:1, a:'1|2|3|4|5|6', b:'1|2|3|4|●|●' },
+    { t:'2026-04-08T16:20:00+09:00', by:'試験 太郎', s:'2026-04-08T16:05:00+09:00', d:'2026-04-09', g:1, a:'|||||', b:'学|学||||' }
+  ];
   // 授業枠以外の時数の見本(2026-12-11)
   s.extraHourEntries = [ { id:'sx1', kind:'総合', g1:0, g2:4, g3:0, note:'夏休みの職場体験' } ];
   s.meta.fiscalYear = 2026;
@@ -2495,7 +2609,7 @@ function loadSampleDataInMemory(){
   fileHandle = null;
   editUnlocked = false;
   viewOnly = false; mainYear = null;
-  sampleMode = true; myEditLogEntry = null;
+  sampleMode = true; myEditLogEntry = null; periodLogBase = null;
   dirty = false;
   setStatus('サンプルデータ(未保存・保存先は未設定です)', 'dirty');
   setCurrentFileDisplay('(サンプルデータ・保存されません)');
@@ -2583,7 +2697,7 @@ function loadStateFromText(text){
     Object.keys(obj.days).forEach(k=>{ obj.days[k] = migrateDayRecord(obj.days[k]); });
     normalizeState(obj);
     state = obj;
-    sampleMode = false; myEditLogEntry = null;
+    sampleMode = false; myEditLogEntry = null; periodLogBase = null;
     holidayCache = {};
     clearSelection();
     resetUndoHistory();
@@ -2845,6 +2959,7 @@ async function createNewYearFile(){
     obj.meta.versionLabelMonthly = ''; obj.meta.versionLabelAnnual = '';
     delete obj.meta.savedAt;
     obj.editLog = [];
+    obj.periodLog = [];
     obj.editLock = { active:false, since:null, by:'', session:'' };
     const h = await dataDirHandle.getFileHandle(name, {create:true});
     const w = await h.createWritable(); await w.write(toDataJsText(obj, h.name)); await w.close();
@@ -6621,15 +6736,7 @@ function jumpToDay(y, m, d, focusField){
   if(['eventsAnnual','eventsMonthly','eventsTeacherOnly','eventsTeacherOnlyAnnual'].includes(focusField)) focusField = 'events';
   document.querySelectorAll('nav.tabs .tab').forEach(b=>b.classList.remove('active'));
   document.querySelector('nav.tabs .tab[data-tab=schedule]').classList.add('active');
-  document.getElementById('mainSchedule').style.display='';
-  document.getElementById('mainPreviewTeacher').style.display='none';
-  document.getElementById('mainPreviewFamily').style.display='none';
-  document.getElementById('mainPreviewAnnualTeacher').style.display='none';
-  document.getElementById('mainPreviewAnnualFamily').style.display='none';
-  document.getElementById('mainMeals').style.display='none';
-  document.getElementById('mainStats').style.display='none';
-  document.getElementById('mainActuals').style.display='none';
-  document.getElementById('mainSettings').style.display='none';
+  showView('schedule'); // 以前はここで画面を1つずつ隠していて、なくした「給食」タブを探して止まっていた(2026-12-17)
   const fy2 = m>=4 ? y : y-1;
   if(fy2 !== state.meta.fiscalYear){ state.meta.fiscalYear = fy2; populateMonthSelect(); }
   document.getElementById('monthSelect').value = `${y}-${m}`;
@@ -6820,6 +6927,8 @@ document.getElementById('btnHolidayOvrSave').addEventListener('click', ()=>{
 document.getElementById('helpBody').innerHTML = `
   <h4>更新履歴</h4>
   <ul class="changelog">
+    <li><strong>2026-12-17</strong>: 授業コマの変更を記録するようにしました。上の「編集の記録」→「授業コマの変更」で、いつ・だれが・どの日の何時間目を、何から何に変えたかを新しい順に見られます。</li>
+    <li><strong>2026-12-17</strong>: 予定入力の検索結果などを押しても、その日へ移動しなくなっていたのを直しました。</li>
     <li><strong>2026-12-17</strong>: 年間予定表のExcelで、行事が多い日・名前が長い日の文字が欄の下で切れていたのを直しました。その日の行だけ高くなります(A3で1枚のまま)。</li>
     <li><strong>2026-12-16</strong>: 予定入力で、下の方の授業コマを選ぶと表が勝手に動いて見えなくなることがあるのを直しました。</li>
     <li><strong>2026-12-16</strong>: 予定入力の右側のパネルに「ほかの日へ動かす」を追加しました。カレンダーで日を選ぶと、行事が時刻・場所・チェックごと、その日に動きます(Ctrl+Z で戻せます)</li>
@@ -6985,7 +7094,8 @@ document.getElementById('helpBody').innerHTML = `
     <li>エクスプローラーでファイルをコピーして日付の名前にする運用は、もう要りません。</li>
   </ul>
   <h4>名前の入力と「編集の記録」</h4>
-  <p>「編集する」を押したときは、名前を入れてください(空のままでは始められません。名前はこのパソコンのブラウザが覚えるので、次からは最初から入っています)。ほかの先生の画面には「⚠ ○○先生が編集中(15:20〜)」と出ます。上の「編集の記録」ボタンを押すと、だれが・いつ編集したか(日付・始めた時刻〜最後に保存した時刻)を新しい順に見られます。何を変えたかは記録しません。新しいものから200件まで残ります。サンプルデータには架空の記録が入っていて、試しに編集しても記録は増えません。</p>
+  <p><strong>授業コマの変更:</strong> 「編集の記録」を押すと、最近変えた授業コマが新しい順に出ます(例: 9/1(火) 1年 ② 3 → 総)。日付を押すと、その日を開きます。この記録は2026年12月17日の版からの変更が対象です。</p>
+  <p>「編集する」を押したときは、名前を入れてください(空のままでは始められません。名前はこのパソコンのブラウザが覚えるので、次からは最初から入っています)。ほかの先生の画面には「⚠ ○○先生が編集中(15:20〜)」と出ます。上の「編集の記録」ボタンを押すと、だれが・いつ編集したか(日付・始めた時刻〜最後に保存した時刻)を新しい順に見られます。行事など、授業コマ以外は、何を変えたかまでは残りません。新しいものから200件まで残ります。サンプルデータには架空の記録が入っていて、試しに編集しても「だれが・いつ」の記録は増えません。</p>
 
   <h4>職場サーバー等で共有する場合の同時編集への注意</h4>
   <p>このアプリには、複数人が同時に編集した場合の排他制御(片方の変更を待たせる仕組み)はありません。.jsファイルを職場サーバーなど複数人がアクセスできる場所に置いている場合、同時に編集して保存すると、後から保存した方の内容で上書きされてしまいます。これを防ぐ簡易的な仕組みとして、「編集する」を押した時点の状態を記録しており、直近15分以内に別の先生が編集している場合は、編集を始める前に確認メッセージが表示されます。また、閲覧のみの状態でも、画面上部に「⚠ ○○先生が編集中(◯◯:◯◯〜)」と表示されることがあります。ただしこれはあくまで簡易的な目安です。基本的には「編集は同時に1人だけ」という運用を徹底してください。</p>
@@ -7811,6 +7921,7 @@ document.getElementById('btnResetColors').addEventListener('click', ()=>{
 document.getElementById('btnUnlock').addEventListener('click', ()=>{
   if(editUnlocked){
     state.editLock = { active:false, since:null, by:'', session:'' };
+    recordPeriodChanges(); periodLogBase = null; // 最後の変更まで記録してから終える
     markDirty(); // editUnlockedがまだtrueのうちに呼び、ロック解除を保存対象にする
     editUnlocked = false;
     applyLockUI();
@@ -7831,6 +7942,8 @@ document.getElementById('pwModalClose').addEventListener('click', closePasswordM
 document.getElementById('pwSubmit').addEventListener('click', submitPasswordUnlock);
 document.getElementById('pwNameInput').addEventListener('keydown', (e)=>{ if(e.key==='Enter' && !e.isComposing) submitPasswordUnlock(); }); // 日本語の変換を決める Enter では始めない
 document.getElementById('btnEditLog').addEventListener('click', openEditLogModal);
+document.querySelectorAll('#editLogTabs button').forEach(b=> b.addEventListener('click', ()=>{ periodLogView = b.dataset.view; renderEditLogModal(); }));
+document.getElementById('periodLogMonthOnly').addEventListener('change', renderEditLogModal);
 document.getElementById('editLogClose').addEventListener('click', ()=> document.getElementById('editLogOverlay').classList.remove('show'));
 
 // ---- 「編集を始める」を押したあと(2026-12-16 作り直し) ----
@@ -7920,6 +8033,7 @@ async function submitPasswordUnlock(){
       myEditLogEntry = { by:editorName, start:nowIso, end:nowIso };
       state.editLog = [myEditLogEntry].concat(state.editLog||[]).slice(0,200);
     }
+    startPeriodLog(nowIso, editorName); // ここからの授業コマの変更を記録する(見本では、画面の中だけで試せる)
     closePasswordModal();
     applyLockUI();
     refreshAll();

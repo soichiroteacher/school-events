@@ -518,3 +518,10 @@ Excel出力の関数(`exportTeacherMonthlyXlsx`等)は内部で`downloadBytes(by
 - `fitAnnualRows` が日の行ごとの高さ(`row.ht`)と行事の列の幅を決める。ふつうの年は列の幅18のまま、1行以下の行を詰めて高さを作るので、印刷の縮小の割合は前と同じ。多い年は列の幅も広げて、文字が一番大きくなる組み合わせを選ぶ。
 - 寸法は `ANNUAL_XLSX` にまとめてある(本物の Excel で測った値)。文字の大きさ・用紙・余白・日以外の行の高さ(`exportAnnualXlsx` の pageOpts)を変えたら、ここも合わせる。
 - 行数は文字の幅からの見積もり(`annualCellTextHeight`)。欠けるときは `TEXT_MARGIN` を大きくする。
+
+**2026-12-17 の変更: 授業コマの変更の記録(`state.periodLog`)**
+- 共通ルールの `editLog`(だれが・いつ)とは別の項目。形は `normalizePeriodLog` の上の説明のとおり。1件=1日の1学年分。
+- 入力の処理ごとではなく、保存のとき(`writeToHandle`)に `recordPeriodChanges` が前回の授業(`periodLogBase`)と比べて作る。授業を変える機能を足しても、記録の処理を書き足す必要はない。
+- 同じ編集の中の同じ日・同じ学年は1件にまとめ、元に戻したら消す。一度に150件を超えたら「まとめて○コマ」の1件にする。1500件まで。
+- 新しい年度のファイルには引き継がない。「この内容に戻す」で戻すと、記録もそのファイルの時点に戻る。
+- `jumpToDay` は `showView('schedule')` を使う(画面の部品を1つずつ隠さない)。
