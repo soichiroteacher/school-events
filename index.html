@@ -695,6 +695,12 @@
         <small class="hint">予定入力タブと月間予定表(画面・Excel出力)の給食・登校日・授業の欄に、学級を1つ追加します(年間予定表の年計等には④として加わります。教育課程編成タブ・実績タブの集計は対象外です)。</small>
       </div>
       <div class="field-row">
+        <label>予定表での会議の書き方</label>
+        <span>企画会議</span><input type="text" id="setMeetingLabelPlanning" placeholder="企画会議" style="width:110px;">
+        <span>職員会議</span><input type="text" id="setMeetingLabelStaff" placeholder="職員会議" style="width:110px;">
+        <small class="hint">月間予定表・年間予定表(画面・印刷・Excel出力)に出す名前です。例:「企画」「職会」。空にすると元の名前に戻ります。予定入力の欄の名前は変わりません。</small>
+      </div>
+      <div class="field-row">
         <label>学級数</label>
         <span>1年</span><input type="number" id="setClassCountG1" min="1" max="12" step="1" style="width:52px;">
         <span>2年</span><input type="number" id="setClassCountG2" min="1" max="12" step="1" style="width:52px;">
@@ -1102,7 +1108,7 @@
 // 同じ日に複数回更新した場合に見分けがつくよう、時刻まで含める。
 // 画面右上のバッジに表示するほか、保存時にデータファイルのmetaにも書き込まれるため、
 // 「このファイルはいつの時点のアプリで保存されたか」も後から確認できる。
-const APP_VERSION = '2026-12-17 14:00';
+const APP_VERSION = '2026-12-17 16:00';
 
 const DOW = ['日','月','火','水','木','金','土'];
 
@@ -1337,6 +1343,14 @@ function emptyState(){
     annualSettings: defaultAnnualSettings() // 年間予定表(教員用/家庭用)にどこまでの情報を載せるか
   };
 }
+// 月間・年間予定表に出す会議の名前(設定タブ「予定表での会議の書き方」)。空なら元の名前
+// 2026-12-17 ユーザー「企画会議→企画、職員会議→職会など」
+const MEETING_DEFAULT_LABELS = {planning:'企画会議', staff:'職員会議'};
+function meetingLabel(kind){
+  const m = (typeof state!=='undefined' && state && state.meta) ? state.meta.meetingLabels : null;
+  const v = m && typeof m[kind]==='string' ? m[kind].trim() : '';
+  return v || MEETING_DEFAULT_LABELS[kind];
+}
 function normalizeState(obj){
   if(!obj.presets) obj.presets = defaultPresets();
   else {
@@ -1358,6 +1372,9 @@ function normalizeState(obj){
   delete obj.meta.editPasswordHash; delete obj.meta.passwordHash;
   if(typeof obj.meta.supportClassEnabled !== 'boolean') obj.meta.supportClassEnabled = false;
   if(typeof obj.meta.supportClassName !== 'string' || !obj.meta.supportClassName.trim()) obj.meta.supportClassName = '5組';
+  // 予定表に出す会議の名前(2026-12-17 追加。空なら元の名前)。古いファイルには無い
+  if(!obj.meta.meetingLabels || typeof obj.meta.meetingLabels!=='object') obj.meta.meetingLabels = {};
+  ['planning','staff'].forEach(k=>{ const v = obj.meta.meetingLabels[k]; obj.meta.meetingLabels[k] = typeof v==='string' ? v.trim() : ''; });
   // 版・状態表示は月間・年間で別々の欄に分離した。旧形式(単一のversionLabel)があれば両方へ引き継ぐ。
   if(typeof obj.meta.versionLabelMonthly !== 'string'){
     obj.meta.versionLabelMonthly = typeof obj.meta.versionLabel === 'string' ? obj.meta.versionLabel : '';
@@ -4316,8 +4333,8 @@ function buildMonthlyExportGrid(year, month, cols, audience, includeMemo, isRefe
           row[ci] = evRuns ? {runs:evRuns, style:lSsmall} : {v:evText, style:lSsmall};
         } else if(c.key==='meeting'){
           const parts=[];
-          if(rec.planningMeeting) parts.push('企画会議');
-          if(rec.staffMeeting) parts.push('職員会議');
+          if(rec.planningMeeting) parts.push(meetingLabel('planning'));
+          if(rec.staffMeeting) parts.push(meetingLabel('staff'));
           if(rec.meeting) parts.push(rec.meeting);
           row[ci] = {v:parts.join('　'), style:cS};
         } else if(c.key==='cleaning'){
@@ -4806,8 +4823,8 @@ function renderMonthlyPreview(opts){
         html += `<td class="pv-events">${combined}</td>`;
       } else if(c.key==='meeting'){
         const parts = [];
-        if(rec.planningMeeting) parts.push('企画会議');
-        if(rec.staffMeeting) parts.push('職員会議');
+        if(rec.planningMeeting) parts.push(meetingLabel('planning'));
+        if(rec.staffMeeting) parts.push(meetingLabel('staff'));
         if(rec.meeting) parts.push(rec.meeting);
         html += `<td class="pv-center">${escapeHtml(parts.join('\u3000'))}</td>`;
       } else if(c.key==='cleaning'){
@@ -6066,7 +6083,7 @@ function buildAnnualEventParts(rec, opts, status, audience){
     if(rest) parts.push({text:rest, cls:'teacheronly'});
   }
   if(opts.includeMeeting && rec.staffMeeting){
-    parts.push({text:'職員会議', cls:'meeting'});
+    parts.push({text:meetingLabel('staff'), cls:'meeting'});
   }
   // 行事名の頭の①〜⑥(何時間目の行事か)は月間予定表のためのものなので、年間予定表では出さない(2026-10-27)。
   // 時数・集計タブの一覧など、時限も見たいところでは opts.keepPeriods を付けて呼ぶ。
@@ -6365,6 +6382,7 @@ function renderSettingsTab(){
   document.getElementById('setSupportClassEnabled').checked = !!state.meta.supportClassEnabled;
   document.getElementById('setSupportClassName').value = state.meta.supportClassName || '5組';
   document.getElementById('setSupportClassName').disabled = !editUnlocked || !state.meta.supportClassEnabled;
+  ['Planning','Staff'].forEach(K=>{ document.getElementById('setMeetingLabel'+K).value = (state.meta.meetingLabels||{})[K.toLowerCase()] || ''; });
   document.getElementById('btnImportPrevYearEvents').textContent = `${state.meta.fiscalYear-1}年度の行事を候補に追加`;
   document.getElementById('importPrevYearMsg').textContent = '';
   document.getElementById('setColorHoliday').value = '#'+state.colors.holiday;
@@ -6688,6 +6706,16 @@ document.getElementById('setSupportClassEnabled').addEventListener('change', (e)
   renderSettingsTab();
   refreshAll();
 });
+// 予定表での会議の書き方(空なら元の名前)
+['Planning','Staff'].forEach(K=>{
+  document.getElementById('setMeetingLabel'+K).addEventListener('input', (e)=>{
+    if(!editUnlocked){ e.target.value = (state.meta.meetingLabels||{})[K.toLowerCase()] || ''; return; }
+    if(!state.meta.meetingLabels) state.meta.meetingLabels = {};
+    state.meta.meetingLabels[K.toLowerCase()] = e.target.value.trim();
+    markDirty();
+    refreshAll();
+  });
+});
 document.getElementById('setSupportClassName').addEventListener('input', (e)=>{
   if(!editUnlocked) return;
   state.meta.supportClassName = e.target.value.trim() || '5組';
@@ -6927,6 +6955,7 @@ document.getElementById('btnHolidayOvrSave').addEventListener('click', ()=>{
 document.getElementById('helpBody').innerHTML = `
   <h4>更新履歴</h4>
   <ul class="changelog">
+    <li><strong>2026-12-17</strong>: 月間・年間予定表に出す「企画会議」「職員会議」の名前を、設定タブの「予定表での会議の書き方」で変えられるようにしました(例:「企画」「職会」)。</li>
     <li><strong>2026-12-17</strong>: 授業コマの変更を記録するようにしました。上の「編集の記録」→「授業コマの変更」で、いつ・だれが・どの日の何時間目を、何から何に変えたかを新しい順に見られます。</li>
     <li><strong>2026-12-17</strong>: 予定入力の検索結果などを押しても、その日へ移動しなくなっていたのを直しました。</li>
     <li><strong>2026-12-17</strong>: 年間予定表のExcelで、行事が多い日・名前が長い日の文字が欄の下で切れていたのを直しました。その日の行だけ高くなります(A3で1枚のまま)。</li>
@@ -7139,7 +7168,7 @@ document.getElementById('helpBody').innerHTML = `
     <li>予定入力タブの月選択の右にある検索欄に文字を入力すると、「体育祭」のように入力した文字を含む行事等・会議・放課後・週番・メモを、年度内のすべての月から探して一覧表示します。結果をクリックするとその日・その欄までジャンプします(学校行事等のときは、右側にその日の行事のパネルが開きます)。</li>
     <li>放課後・給食・授業日課・週番の欄は、マスを1つ押すと、マスの下に入力候補が出ます。押すとそのマスに入ります。「空欄にする」でマスを空にできます(Delete キーでも消せます)。何マスもドラッグで選んでいる間は、候補は出ません。候補の中身は「設定」タブの「入力候補(プリセット)の編集」から自由に変更できます。</li>
     <li>学校行事等は1つの欄にまとめてあります(2026-10-27 から)。マスをクリックすると、画面の右側にその日の行事の一覧が出ます。行事ごとに、どの予定表に載せるかをチェックで決めます。「年間」=年間予定表と月間予定表の両方に載る、「月間」=月間予定表にだけ載る、「教員のみ」=チェックと合わせて、教員用の年間・月間(またはその両方)にだけ載る(家庭用には載らない)。表のマスでは、文字の色で「だれ向けか」(黒=全体、緑=教員のみ)、薄い黄色の囲みで「年間予定表にも載るか」を見分けられます。パネルの「◀」「▶」で前の日・次の日に移れます。データの中では以前と同じ4つの区分(共通・年間/共通・月間のみ/教員のみ・年間/教員のみ・月間のみ)で保存しているので、月間予定表・年間予定表などの表示は変わりません。</li>
-    <li>「企画会議」「職員会議」はチェックボックスで入れられます。チェックすると、教員用の会議・出張・研修欄に自動的に「企画会議」「職員会議」の文字が追加されます(自由入力の内容と合わせて表示されます)。</li>
+    <li>「企画会議」「職員会議」はチェックボックスで入れられます。チェックすると、教員用の会議・出張・研修欄に自動的に「企画会議」「職員会議」の文字が追加されます(自由入力の内容と合わせて表示されます)。予定表に出す名前は、設定タブの「予定表での会議の書き方」で「企画」「職会」のように短くできます。</li>
     <li>「掃除」もチェックボックスです。何もしなければ平日は「あり」、土曜・日曜・祝日は「なし」に自動でなります。手動でチェックを変更した場合はその状態が優先されます。月間予定表(教員用・家庭用)には「掃除」欄があり、いずれかの学年が登校日で、かつ「なし」の日だけ×が表示されます(それ以外は空欄。全学年とも登校日でない日は、掃除の有無にかかわらず空欄になります)。</li>
     <li>「放課後」欄も、空欄のまま=「活動あり」として扱われます。活動がない日や、時刻の決まりがある日だけ入力してください。候補は「×」「部活×」「校庭×」と、下の段で時刻を選んで押す「○以降」(例: 15:00以降)・「再○以降」(例: 再15:00以降)です。自由な文章の入力もできます。</li>
     <li>保護者が来校する行事(授業参観・保護者会など)は、右側のパネルで、その行事の「保護者来校」にチェックします。家庭用の年間予定表・月間予定表(画面・Excel)で、その行事だけが太字・1.2倍の大きさになります。予定入力の表では太字で表示されます。教員のみの行事には付けられません。</li>
