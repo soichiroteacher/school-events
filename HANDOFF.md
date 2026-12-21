@@ -532,3 +532,10 @@ Excel出力の関数(`exportTeacherMonthlyXlsx`等)は内部で`downloadBytes(by
 - 名前は `meetingLabel('planning'|'staff')` で取る。使う場所は3つ: 月間予定表のExcel・月間予定表の画面(会議・出張・研修の欄)、年間予定表の `buildAnnualEventParts`(「職員会議のあった日を含める」)。
 - 予定入力の列見出し・チェックボックスの名前、オプションの「職員会議のあった日を含める」の文字は変えていない(依頼は予定表の表示のため)。
 - 設定タブ「学校情報」の特別支援学級の下に入力欄(`setMeetingLabelPlanning`・`setMeetingLabelStaff`)。
+
+## 共有サーバーを重くしないための見直し(2026-12-21)
+- ユーザー: 「うまく開かなかったときに、共有サーバーが重くなる現象が起きている気がします」。サーバーでは再現・計測していない。コードから考えられる原因をつぶした。
+- 以前の動き: `refreshFromDisk` が 1分ごと・focus・visibilitychange のたびに、前の読み直しの終わりを待たずに始まっていた。見るだけ(`<script src>`)の画面は毎回、来年度・今年度・前年度の .js を(ファイル全体)読みに行っていた。`<script>` は返事がないと onload も onerror も来ないので、サーバーが重いと待ちが残ったまま次が重なり、さらに重くなる。起動時も、前に選んだフォルダが返事をしないと `openFromDataDir` で止まり、画面が出ないので先生が開き直す。
+- 直したこと: (1) `refreshBusy` で重ねない・`withTimeout` 30秒 (2) `document.hidden` のときは読まない (3) 間は `refreshGapMs()`: フォルダから開いているとき1分(`getFile` の更新日時だけ)、見るだけ3分。失敗したら 2→4→8→15分、成功で戻す (4) `openViaScripts(true)` は開いている年度だけ。新しい年度は10分に1回(`lastYearProbe`) (5) `loadDataScript` に20秒の時間切れ (6) 起動時の `openFromDataDir` に15秒の時間切れ。過ぎたら `<script src>` で開き、理由を `setDirProblem` に残す(設定タブに出る)。
+- 間隔などの数は index.html の上の方の `FILE_REFRESH_GAP_MS` などにまとめた。
+- まだ残る負担: 編集中の自動保存(変更のたび2.5秒後にファイル全体を書く。Chrome は書くときに `.crswap` に全体を写してから置き換える)と、編集を始めるときの「バックアップ」フォルダの一覧(件数が多いと遅い)。

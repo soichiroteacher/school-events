@@ -1108,7 +1108,7 @@
 // 同じ日に複数回更新した場合に見分けがつくよう、時刻まで含める。
 // 画面右上のバッジに表示するほか、保存時にデータファイルのmetaにも書き込まれるため、
 // 「このファイルはいつの時点のアプリで保存されたか」も後から確認できる。
-const APP_VERSION = '2026-12-17 16:00';
+const APP_VERSION = '2026-12-21 10:00';
 
 const DOW = ['日','月','火','水','木','金','土'];
 
@@ -1343,6 +1343,14 @@ function emptyState(){
     annualSettings: defaultAnnualSettings() // 年間予定表(教員用/家庭用)にどこまでの情報を載せるか
   };
 }
+// 共有サーバーを読む間隔と待つ長さ(ミリ秒)。サーバーの負担を減らすため(2026-12-21)
+const FILE_REFRESH_GAP_MS   = 60*1000;    // フォルダから開いているとき: 更新日時だけを確かめる間隔
+const SCRIPT_REFRESH_GAP_MS = 3*60*1000;  // 見るだけ(<script src>)のとき: ファイル全体を読み直す間隔
+const REFRESH_MAX_GAP_MS    = 15*60*1000; // うまくいかないときに、間をあける最大
+const REFRESH_TIMEOUT_MS    = 30*1000;    // 1回の読み直しを待つ長さ
+const SCRIPT_LOAD_TIMEOUT_MS = 20*1000;   // データのファイル(.js)1つを読むのを待つ長さ
+const STARTUP_DIR_TIMEOUT_MS = 15*1000;   // 起動したとき、前に選んだフォルダの返事を待つ長さ
+const YEAR_PROBE_INTERVAL_MS = 10*60*1000;// 見るだけのとき、新しい年度のファイルを確かめる間隔
 // 月間・年間予定表に出す会議の名前(設定タブ「予定表での会議の書き方」)。空なら元の名前
 // 2026-12-17 ユーザー「企画会議→企画、職員会議→職会など」
 const MEETING_DEFAULT_LABELS = {planning:'企画会議', staff:'職員会議'};
@@ -3011,7 +3019,7 @@ function loadDataScript(filename){
     const before = new Set(Object.keys(window.KOMU_DATA || {}));
     const el = document.createElement('script');
     el.src = encodeURI(filename) + '?t=' + Date.now();
-    const done = (obj)=>{ el.remove(); resolve(obj); };
+    let done = (obj)=>{ el.remove(); resolve(obj); };
     el.onload = ()=>{
       const all = window.KOMU_DATA || {};
       let key = Object.keys(all).find(k=> !before.has(k));
@@ -3021,13 +3029,25 @@ function loadDataScript(filename){
       done(obj);
     };
     el.onerror = ()=> done(null);
+    // 共有サーバーが返事をしないと onload も onerror も来ず、待ち続けてしまう。
+    // そのまま次の読み直しが重なると、サーバーへの読み込みがたまっていくので、時間を切る(2026-12-21)
+    const timer = setTimeout(()=>{ el.onload = el.onerror = null; done(null); }, SCRIPT_LOAD_TIMEOUT_MS);
+    const finish = done; done = (obj)=>{ clearTimeout(timer); finish(obj); };
     document.head.appendChild(el);
   });
 }
 let scriptYear = null; // <script src> で読んだ本体の年度(フォルダを開いていないとき)
+let lastYearProbe = 0; // 読み直しのとき、来年度のファイルができていないかを最後に確かめた時刻
 async function openViaScripts(quiet){
   const cfy = currentFiscalYear();
-  for(const y of [cfy+1, cfy, cfy-1]){
+  let years = [cfy+1, cfy, cfy-1];
+  // 読み直し(quiet)のときは、開いている年度のファイルだけを読む。見るだけの先生の画面が、毎回3つのファイルを
+  // 読みに行くと共有サーバーの負担になるため。新しい年度のファイルができていないかは、10分に1回だけ確かめる(2026-12-21)
+  if(quiet && scriptYear){
+    if(Date.now() - lastYearProbe >= YEAR_PROBE_INTERVAL_MS){ lastYearProbe = Date.now(); years = years.filter(y=> y >= scriptYear); }
+    else years = [scriptYear];
+  }
+  for(const y of years){
     const obj = await loadDataScript(mainFileName(y));
     if(obj && obj.meta && obj.days){
       const savedBefore = state && state.meta && state.meta.savedAt;
@@ -3054,7 +3074,10 @@ async function startupOpenDataDir(){
   try{ dir = await idbGet('dataDirHandle'); }catch(e){}
   if(dir && supportsFSA){
     dataDirHandle = dir;
-    try{ if(await openFromDataDir(dir, false)) return; }catch(e){}
+    // 共有サーバーが重いと、フォルダの中を調べるところで止まったままになり、画面に何も出ない。
+    // 先生が何度も開き直すと、サーバーへの読み込みがさらに重なるので、時間を切って次の方法へ進む(2026-12-21)
+    try{ if(await withTimeout(openFromDataDir(dir, false), STARTUP_DIR_TIMEOUT_MS)) return; }
+    catch(e){ setDirProblem(`起動したとき、前に選んだフォルダ「${dir.name}」から返事がありませんでした(${e.message})`); }
   }
   // 2) フォルダを選ばずに <script src> で読む(ふだんはこれ)
   if(await openViaScripts(false)) return;
@@ -3114,7 +3137,11 @@ async function refreshDataDirUI(){
 // 開いている間に、ほかのパソコンで新しい年度のファイルが作られたら知らせる。
 // フォルダを開いていない(見るだけの)ときは、<script src> で読み直す
 async function checkNewerYearFile(){
-  if(!fileHandle && !viewOnly && !sampleMode && !editUnlocked && scriptYear){ try{ await openViaScripts(true); }catch(e){} return; }
+  if(!fileHandle && !viewOnly && !sampleMode && !editUnlocked && scriptYear){
+    // 読めなかったときは知らせる(読み直しの間をあけるため。画面はそのまま)
+    if(!await openViaScripts(true)) throw new Error('データのファイルを読めませんでした');
+    return;
+  }
   if(!dataDirHandle || sampleMode || viewOnly || !mainYear) return;
   try{ if(await dataDirHandle.queryPermission({mode:'readwrite'}) !== 'granted') return; }catch(e){ return; }
   await updateYearBanner();
@@ -3148,9 +3175,34 @@ async function refreshIfChangedOnDisk(){
     loadStateFromText(await f.text());
     lastKnownModified = f.lastModified; saveConflict = false;
     setStatus('ほかの場所で保存された、最新の内容を読み込みました', 'saved');
-  }catch(e){ /* 共有サーバーにつながらないときなどは、そのままにする */ }
+  }catch(e){ throw e; /* 共有サーバーにつながらないときなど。画面はそのままにし、呼んだ側(refreshFromDisk)が次までの間をあける */ }
 }
-async function refreshFromDisk(){ await refreshIfChangedOnDisk(); await checkNewerYearFile(); }
+// 自動の読み直し(2026-12-21 見直し)。ユーザー「うまく開かなかったときに、共有サーバーが重くなる現象が起きている気がします」。
+// 以前は 1分ごと・画面に戻るたびに、前の読み直しが終わっていなくても次を始めていた。サーバーが重いと返事が来ないまま
+// 読み込みがたまり、さらに重くなる。そこで次のようにした。
+//  - 前の読み直しが終わるまで、次は始めない(時間切れも付ける)
+//  - 画面が隠れている(ほかのタブ・最小化)ときは読まない。戻ったときに読む
+//  - <script src> で読む見るだけの画面は、毎回ファイル全体を読むので、3分に1回まで
+//  - うまくいかなかったら、次までの間を 2分→4分→8分→最大15分 とあけ、うまくいったら元に戻す
+let refreshBusy = false, lastRefreshAt = 0, refreshFailCount = 0;
+function refreshGapMs(){
+  const base = (!fileHandle && scriptYear) ? SCRIPT_REFRESH_GAP_MS : FILE_REFRESH_GAP_MS;
+  if(!refreshFailCount) return base;
+  return Math.min(REFRESH_MAX_GAP_MS, 60*1000 * Math.pow(2, refreshFailCount));
+}
+async function refreshFromDisk(){
+  if(refreshBusy || document.hidden) return;
+  if(Date.now() - lastRefreshAt < refreshGapMs()) return;
+  refreshBusy = true; lastRefreshAt = Date.now();
+  try{
+    await withTimeout((async()=>{ await refreshIfChangedOnDisk(); await checkNewerYearFile(); })(), REFRESH_TIMEOUT_MS);
+    refreshFailCount = 0;
+  }catch(e){
+    refreshFailCount = Math.min(refreshFailCount + 1, 8);
+  }finally{
+    refreshBusy = false;
+  }
+}
 document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible') refreshFromDisk(); });
 window.addEventListener('focus', refreshFromDisk);
 setInterval(refreshFromDisk, 60*1000);
@@ -6955,6 +7007,7 @@ document.getElementById('btnHolidayOvrSave').addEventListener('click', ()=>{
 document.getElementById('helpBody').innerHTML = `
   <h4>更新履歴</h4>
   <ul class="changelog">
+    <li><strong>2026-12-21</strong>: 共有サーバーが重いときに、アプリがサーバーを読みに行き続けて、さらに重くしてしまうことがあったのを直しました。前の読み込みが終わるまで次を始めない、ほかのタブや最小化で隠れている間は読まない、うまくいかないときは間をあける、ようにしました。見るだけの画面が最新の内容に変わるのは、3分おき(画面に戻ったときも同じ)になります。</li>
     <li><strong>2026-12-17</strong>: 月間・年間予定表に出す「企画会議」「職員会議」の名前を、設定タブの「予定表での会議の書き方」で変えられるようにしました(例:「企画」「職会」)。</li>
     <li><strong>2026-12-17</strong>: 授業コマの変更を記録するようにしました。上の「編集の記録」→「授業コマの変更」で、いつ・だれが・どの日の何時間目を、何から何に変えたかを新しい順に見られます。</li>
     <li><strong>2026-12-17</strong>: 予定入力の検索結果などを押しても、その日へ移動しなくなっていたのを直しました。</li>
