@@ -1108,7 +1108,7 @@
 // 同じ日に複数回更新した場合に見分けがつくよう、時刻まで含める。
 // 画面右上のバッジに表示するほか、保存時にデータファイルのmetaにも書き込まれるため、
 // 「このファイルはいつの時点のアプリで保存されたか」も後から確認できる。
-const APP_VERSION = '2026-12-21 10:00';
+const APP_VERSION = '2026-12-21 15:00';
 
 const DOW = ['日','月','火','水','木','金','土'];
 
@@ -1350,7 +1350,37 @@ const REFRESH_MAX_GAP_MS    = 15*60*1000; // うまくいかないときに、�
 const REFRESH_TIMEOUT_MS    = 30*1000;    // 1回の読み直しを待つ長さ
 const SCRIPT_LOAD_TIMEOUT_MS = 20*1000;   // データのファイル(.js)1つを読むのを待つ長さ
 const STARTUP_DIR_TIMEOUT_MS = 15*1000;   // 起動したとき、前に選んだフォルダの返事を待つ長さ
-const YEAR_PROBE_INTERVAL_MS = 10*60*1000;// 見るだけのとき、新しい年度のファイルを確かめる間隔
+const YEAR_PROBE_INTERVAL_MS = 10*60*1000;// 新しい年度のファイルを確かめる(フォルダの一覧を見る)間隔
+const EDIT_PREP_TIMEOUT_MS  = 20*1000;    // 「編集する」の準備(許可のあと)を待つ長さ
+const DATA_DIR_INFO_GAP_MS  = 5*60*1000;  // 設定タブの「バックアップの件数」などを調べ直す間隔
+// ---- 共有サーバーへの読み書きの窓口(2026-12-21) ----
+// ユーザー: 「編集するを押してから、許可するを押した後に固まったてます。共有サーバーに全体に影響が出ているようなので、絶対に起きないようにしてほしい」。
+// ブラウザが一度サーバーに出した読み書きは、アプリから取り消せない。時間切れで「待つのをやめる」だけだと、
+// 押し直し・開き直し・自動の読み直しのたびに、終わっていない読み書きの上に次が積み重なる。
+// そこで、フォルダを開く・編集の準備・自動の読み直し・起動時の読み込みは、必ずこの窓口を通し、
+// 前のものが本当に終わる(返事が来る)までは、時間切れのあとでも次を始めない。
+let serverTask = null;      // いまサーバーの返事を待っている仕事 {label, since}
+let writeInFlight = 0;      // いま書いている数(writeToHandle)
+function serverIsBusy(){ return !!serverTask || writeInFlight > 0; }
+function serverBusyMessage(){
+  const label = serverTask ? serverTask.label : 'データの保存';
+  const sec = serverTask ? Math.round((Date.now() - serverTask.since)/1000) : 0;
+  return `共有サーバーの返事を待っています(${label}${sec ? '・' + sec + '秒前から' : ''})。\n\nサーバーが混み合っているようです。押し直したり、ページを開き直したりせず、数分待ってからもう一度試してください。\n(押し直すと、サーバーへの読み書きが重なって、さらに重くなります)`;
+}
+// fn をサーバーの仕事として1つだけ動かす。動いているものがあれば、始めずに 'busy' の失敗を返す。
+// ms を付けると、その時間で待つのをやめる(仕事そのものは裏で終わるまで窓口をふさいだまま)
+function runServerTask(label, fn, ms){
+  if(serverIsBusy()){ const e = new Error(serverBusyMessage()); e.serverBusy = true; return Promise.reject(e); }
+  const task = { label, since: Date.now() };
+  serverTask = task;
+  const p = Promise.resolve().then(fn);
+  p.then(()=>{}, ()=>{}).then(()=>{ if(serverTask === task) serverTask = null; });
+  if(!ms) return p;
+  return withTimeout(p, ms).catch(e=>{
+    if(e && e.message === '共有サーバーから返事がありません') e.serverTimeout = true;
+    throw e;
+  });
+}
 // 月間・年間予定表に出す会議の名前(設定タブ「予定表での会議の書き方」)。空なら元の名前
 // 2026-12-17 ユーザー「企画会議→企画、職員会議→職会など」
 const MEETING_DEFAULT_LABELS = {planning:'企画会議', staff:'職員会議'};
@@ -1379,6 +1409,7 @@ function normalizeState(obj){
   // 以前の版の編集パスワードは使わないので消す(次に保存したときにファイルからもなくなる)
   delete obj.meta.editPasswordHash; delete obj.meta.passwordHash;
   if(typeof obj.meta.supportClassEnabled !== 'boolean') obj.meta.supportClassEnabled = false;
+  if(typeof obj.meta.lastDailyBackup !== 'string') obj.meta.lastDailyBackup = ''; // 毎日のバックアップを最後に取った日(2026-12-21)
   if(typeof obj.meta.supportClassName !== 'string' || !obj.meta.supportClassName.trim()) obj.meta.supportClassName = '5組';
   // 予定表に出す会議の名前(2026-12-17 追加。空なら元の名前)。古いファイルには無い
   if(!obj.meta.meetingLabels || typeof obj.meta.meetingLabels!=='object') obj.meta.meetingLabels = {};
@@ -1966,7 +1997,13 @@ function scheduleAutosave(){
   // 入力のたびにディスクへ書き込むと、ファイルの保存先がGoogleドライブ等の同期フォルダの場合に
   // 同期処理と競合してカクつき・フリーズの原因になることがあるため、間隔を長めにして
   // 書き込み回数自体を減らす(以前は700ms)。
-  autosaveTimer = setTimeout(()=>{ writeToHandle(fileHandle).catch(e=>{ setStatus('自動保存に失敗しました: '+e.message, 'dirty'); }); }, 2500);
+  autosaveTimer = setTimeout(runAutosave, 2500);
+}
+// 自動保存。前の読み書きがまだ終わっていなければ、重ねずに少し後でやり直す(2026-12-21)
+function runAutosave(){
+  if(!fileHandle || !dirty) return;
+  if(serverIsBusy()){ clearTimeout(autosaveTimer); autosaveTimer = setTimeout(runAutosave, 5000); return; }
+  writeToHandle(fileHandle).catch(e=>{ setStatus('自動保存に失敗しました: '+e.message, 'dirty'); });
 }
 // データファイルの中身(JSON)。他のソフト(メモ帳など)で開いても読めるよう、改行と字下げを入れる(2026-09-27 から)。
 // 読み込み側(JSON.parse)は改行の有無に関係なく読めるので、以前の1行の形式もそのまま開ける。
@@ -1997,6 +2034,11 @@ function parseDataText(text){
 }
 
 async function writeToHandle(handle){
+  writeInFlight++;
+  try{ return await writeToHandleCore(handle); }
+  finally{ writeInFlight--; }
+}
+async function writeToHandleCore(handle){
   // 開いたあとに、ほかのパソコンでこのファイルが保存されていないか確かめる。
   // 確かめずに書くと、手元の古い内容で相手の変更を消してしまう(2026-10-26 追加)。
   if(handle===fileHandle && lastKnownModified){
@@ -2820,18 +2862,36 @@ async function writeBackupOf(handle, year){
     name = `${base}_${i}.js`;
   }
   const fh = await dir.getFileHandle(name, {create:true});
+  dataDirInfo.at = 0; // 設定タブの件数を次に調べ直す
   // 中身は本体と同じ形(キーだけバックアップのファイル名)
   const w = await fh.createWritable(); await w.write(toDataJsText(obj, name)); await w.close();
   return name;
 }
 // 編集を始めるとき: その本体のその日のバックアップがまだなければ1つ取る。
-// 何人が編集しても1日1つになるよう、「バックアップ」フォルダの中を見て決める(パソコンごとの記録では決めない)。
-async function ensureDailyBackup(){
-  if(!dataDirHandle || !fileHandle || !mainYear || viewOnly || sampleMode) return;
-  const prefix = `${APP_FILE_PREFIX}_${mainYear}年度_バックアップ_${ymdStr(new Date())}_`;
+// 何人が編集しても1日1つになるよう、本体のファイルの中に「最後に毎日のバックアップを取った日」(meta.lastDailyBackup)を書いて決める。
+// 以前は「バックアップ」フォルダの中を毎回すべて見ていたが、件数が増えると共有サーバーの負担になるのでやめた(2026-12-21)。
+// 中身は、編集を始めるときに読んだばかりの文字(freshText)をそのまま使い、もう一度は読まない。
+async function ensureDailyBackup(freshObj, freshText){
+  if(!dataDirHandle || !fileHandle || !mainYear || viewOnly || sampleMode) return false;
+  const today = ymdStr(new Date());
+  if(freshObj && freshObj.meta && freshObj.meta.lastDailyBackup === today) return false;
+  await writeBackupText(freshText, mainYear);
+  return true; // 取った(呼んだ側で state.meta.lastDailyBackup を今日にして保存する)
+}
+async function writeBackupText(text, year){
+  const obj = parseDataText(text);
+  const t = new Date();
+  const base = backupFileName(year, t).replace(/\.js$/, '');
   const dir = await getBackupDir(true);
-  for await (const e of dir.values()){ if(e.name.startsWith(prefix)) return; }
-  await writeBackupOf(fileHandle, mainYear);
+  let name = base + '.js';
+  for(let i=2; i<100; i++){
+    try{ await dir.getFileHandle(name); }catch(e){ break; }
+    name = `${base}_${i}.js`;
+  }
+  const fh = await dir.getFileHandle(name, {create:true});
+  dataDirInfo.at = 0; // 設定タブの件数を次に調べ直す
+  const w = await fh.createWritable(); await w.write(toDataJsText(obj, name)); await w.close();
+  return name;
 }
 async function countBackups(){
   if(!dataDirHandle) return null;
@@ -2996,6 +3056,7 @@ async function createNewYearFile(){
 async function chooseDataDir(){
   if(!window.showDirectoryPicker){ alert('このブラウザでは使えません。Chrome または Edge で開いてください。'); return; }
   if(editUnlocked){ alert('編集中です。先に「🔒 編集を終える」を押してください。'); return; }
+  if(serverIsBusy()){ alert(serverBusyMessage()); return false; } // 前の読み書きが終わっていなければ重ねない(2026-12-21)
   try{
     const startIn = dataDirHandle || await getStartInHandle();
     const dir = await window.showDirectoryPicker({ mode:'readwrite', ...(startIn ? {startIn} : {}) });
@@ -3076,14 +3137,40 @@ async function startupOpenDataDir(){
     dataDirHandle = dir;
     // 共有サーバーが重いと、フォルダの中を調べるところで止まったままになり、画面に何も出ない。
     // 先生が何度も開き直すと、サーバーへの読み込みがさらに重なるので、時間を切って次の方法へ進む(2026-12-21)
-    try{ if(await withTimeout(openFromDataDir(dir, false), STARTUP_DIR_TIMEOUT_MS)) return; }
+    try{ if(await runServerTask('起動時の読み込み', ()=> openFromDataDir(dir, false), STARTUP_DIR_TIMEOUT_MS)) return; }
     catch(e){ setDirProblem(`起動したとき、前に選んだフォルダ「${dir.name}」から返事がありませんでした(${e.message})`); }
   }
-  // 2) フォルダを選ばずに <script src> で読む(ふだんはこれ)
+  // 2) フォルダを選ばずに <script src> で読む(ふだんはこれ)。
+  //    1)の返事をまだ待っているときは、重ねて読まない(サーバーが混み合っていると知らせる。2026-12-21)
+  if(serverIsBusy()){
+    setFileBanner('共有サーバーの返事を待っています。サーバーが混み合っているようです。ページを開き直さず、数分待ってから開き直してください。', 'warn');
+    return;
+  }
   if(await openViaScripts(false)) return;
   // 3) 読めなかった: まだ行事予定_○年度.js がない(移し替え前)、またはアプリとデータが別の場所にある
   setFileBanner(`データのファイル(行事予定_○年度.js)が、アプリと同じフォルダに見つかりませんでした。編集する先生は「データのフォルダを選ぶ」で、アプリ(index.html)のあるフォルダを選んでください(以前のファイルからの移し替えもここから行います)。 <button id="fbChooseDir">データのフォルダを選ぶ</button>`, 'info');
   onBannerClick('fbChooseDir', chooseDataDir);
+}
+// 「編集する」の準備でサーバーにすること(2026-12-21 減らした)。
+// 見るだけで開いている年度(scriptYear)が分かっていれば、許可を取ったあと、その名前のファイルがあるかを1回確かめるだけにする。
+// 中身は、このあと名前を入れて「編集を始める」を押したときに1回だけ読む(以前は、ここでフォルダの一覧を2回見て、ファイル全体も読んでいた)。
+async function openFolderForEdit(dir){
+  if(!await ensureDirPermission(dir, true)) return false;
+  dataDirHandle = dir;
+  if(scriptYear){
+    let h = null;
+    try{ h = await dir.getFileHandle(mainFileName(scriptYear)); }catch(e){ h = null; }
+    if(h){
+      fileHandle = h; lastKnownModified = 0; saveConflict = false; // 0 = 「編集を始める」で必ず読み直す
+      viewOnly = false; viewOnlyName = ''; mainYear = scriptYear; scriptYear = null;
+      rememberLastFileHandle(h);
+      setCurrentFileDisplay(h.name);
+      document.getElementById('btnSave').disabled = true;
+      applyLockUI();
+      return true;
+    }
+  }
+  return await openFromDataDir(dir, false); // 見るだけの年度が分からないとき・ファイルが見つからないときだけ、フォルダの中を見る
 }
 // 「編集する」を押したとき: 編集にはフォルダの書き込みの許可が要る。
 // 選んだことがなければ選んでもらい、許可が切れていれば取り直す(ボタンを押したときでないと許可の画面は出せない)
@@ -3097,13 +3184,18 @@ async function prepareFolderForEdit(){
   }
   const hadDir = !!dataDirHandle;
   if(dataDirHandle){
-    // 許可の窓はボタンを押した直後にしか出せないので、ここまでに時間のかかる処理をはさまない
+    // 許可の窓はボタンを押した直後にしか出せないので、ここまでに時間のかかる処理をはさまない。
+    // 前の読み書きが終わっていなければ始めない。返事が遅くても、自動ではやり直さない(重ならないように。2026-12-21)
+    if(serverIsBusy()){ alert(serverBusyMessage()); return false; }
     let ok = false;
-    try{ ok = await openFromDataDir(dataDirHandle, true); }
+    try{ ok = await runServerTask('編集の準備', ()=> openFolderForEdit(dataDirHandle), EDIT_PREP_TIMEOUT_MS); }
     catch(e){
-      // 共有サーバーにすぐにつながらないことがあるので、少し待ってもう一度だけ試す
-      try{ await new Promise(res=>setTimeout(res, 1500)); ok = await openFromDataDir(dataDirHandle, false); }
-      catch(e2){ setDirProblem(`前に選んだフォルダ「${dataDirHandle.name}」を開けませんでした(${e2.name}: ${e2.message})`); }
+      if(e.serverBusy || e.serverTimeout){
+        setDirProblem(`「編集する」の準備で、共有サーバーから返事がありませんでした`);
+        alert('共有サーバーから返事がないので、編集の準備を止めました。\n\nサーバーが混み合っているようです。押し直したり、ページを開き直したりせず、数分待ってからもう一度「編集する」を押してください。');
+        return false;
+      }
+      setDirProblem(`前に選んだフォルダ「${dataDirHandle.name}」を開けませんでした(${e.name}: ${e.message})`);
     }
     if(fileHandle) return true;
     if(ok) return false; // 移し替えの案内、または空のフォルダの案内を出した
@@ -3119,18 +3211,37 @@ async function prepareFolderForEdit(){
   return !!fileHandle;
 }
 // 設定タブの表示
-async function refreshDataDirUI(){
+// フォルダの中(本体の年度・バックアップの件数)を最後に調べた結果。設定タブを描き直すたびに(入力の1文字ごとにも)
+// 共有サーバーのフォルダの一覧を2つ見ていたので、5分に1回までにした(2026-12-21)。force で今すぐ調べ直す
+let dataDirInfo = { at:0, dir:null, backups:null, next:null };
+async function refreshDataDirUI(force){
+  const st = document.getElementById('dataDirStatus');
+  if(!st) return;
+  const stale = force===true || dataDirInfo.dir !== dataDirHandle || Date.now() - dataDirInfo.at > DATA_DIR_INFO_GAP_MS;
+  if(stale && dataDirHandle && !sampleMode && !serverIsBusy()){
+    try{
+      await runServerTask('フォルダの中の確認', async()=>{
+        const info = { at:Date.now(), dir:dataDirHandle, backups:null, next:null };
+        info.backups = await countBackups().catch(()=>null);
+        try{ const m = await listMainFiles(dataDirHandle); if(m.length) info.next = m[0].year + 1; }catch(e){}
+        dataDirInfo = info;
+      }, REFRESH_TIMEOUT_MS);
+    }catch(e){ /* 混み合っているときは、前に調べた結果のまま */ }
+  }
+  refreshDataDirUIView();
+}
+function refreshDataDirUIView(){
   const st = document.getElementById('dataDirStatus');
   if(!st) return;
   st.textContent = dataDirHandle ? `データのフォルダ: ${dataDirHandle.name}` : 'データのフォルダ: まだ選んでいません';
   // 前に選んだフォルダが使えなかったときの理由(困ったときに開発者へ伝えてもらうため)
   let prob = ''; try{ prob = localStorage.getItem('eventapp_dirProblem') || ''; }catch(e){}
   if(prob) st.textContent += `(前回うまく開けなかった理由: ${prob})`;
-  const n = await countBackups().catch(()=>null);
-  document.getElementById('backupCountStatus').textContent = n===null ? '(データのフォルダを開くと表示します)' : `「バックアップ」フォルダに ${n} 件`;
+  const known = dataDirHandle && dataDirInfo.dir === dataDirHandle;
+  const n = known ? dataDirInfo.backups : null;
+  document.getElementById('backupCountStatus').textContent = n===null ? '(データのフォルダを開くと表示します)' : `「バックアップ」フォルダに ${n} 件(${new Date(dataDirInfo.at).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'})} に確認)`;
   const btn = document.getElementById('btnNewYearFile');
-  let next = null;
-  try{ if(dataDirHandle){ const m = await listMainFiles(dataDirHandle); if(m.length) next = m[0].year + 1; } }catch(e){}
+  const next = known ? dataDirInfo.next : null;
   btn.textContent = next ? `${next}年度のファイルを作る` : '新しい年度のファイルを作る';
   btn.disabled = !next || sampleMode || editUnlocked;
 }
@@ -3143,6 +3254,9 @@ async function checkNewerYearFile(){
     return;
   }
   if(!dataDirHandle || sampleMode || viewOnly || !mainYear) return;
+  // フォルダの一覧を見るのは10分に1回まで(以前は1分ごと。2026-12-21)
+  if(Date.now() - lastYearProbe < YEAR_PROBE_INTERVAL_MS) return;
+  lastYearProbe = Date.now();
   try{ if(await dataDirHandle.queryPermission({mode:'readwrite'}) !== 'granted') return; }catch(e){ return; }
   await updateYearBanner();
 }
@@ -3191,14 +3305,15 @@ function refreshGapMs(){
   return Math.min(REFRESH_MAX_GAP_MS, 60*1000 * Math.pow(2, refreshFailCount));
 }
 async function refreshFromDisk(){
-  if(refreshBusy || document.hidden) return;
+  // 窓口(runServerTask)がふさがっている間(編集の準備中・保存中・前の読み直しの返事待ち)は始めない
+  if(refreshBusy || document.hidden || serverIsBusy()) return;
   if(Date.now() - lastRefreshAt < refreshGapMs()) return;
   refreshBusy = true; lastRefreshAt = Date.now();
   try{
-    await withTimeout((async()=>{ await refreshIfChangedOnDisk(); await checkNewerYearFile(); })(), REFRESH_TIMEOUT_MS);
+    await runServerTask('自動の読み直し', async()=>{ await refreshIfChangedOnDisk(); await checkNewerYearFile(); }, REFRESH_TIMEOUT_MS);
     refreshFailCount = 0;
   }catch(e){
-    refreshFailCount = Math.min(refreshFailCount + 1, 8);
+    if(!e.serverBusy) refreshFailCount = Math.min(refreshFailCount + 1, 8);
   }finally{
     refreshBusy = false;
   }
@@ -7007,6 +7122,7 @@ document.getElementById('btnHolidayOvrSave').addEventListener('click', ()=>{
 document.getElementById('helpBody').innerHTML = `
   <h4>更新履歴</h4>
   <ul class="changelog">
+    <li><strong>2026-12-21</strong>: 「編集する」で許可したあとに固まり、共有サーバーが重くなることがあったのを直しました。共有サーバーへの読み書きは1つずつ行い、前のものが終わるまで次は始めません(押し直しても重なりません)。許可のあとはファイルの場所を確かめるだけにし、返事が遅いときは止めて知らせます。設定タブを開いているときに、画面を描き直すたびにフォルダの中を調べていたのもやめました(バックアップの件数は5分おきに確認)。</li>
     <li><strong>2026-12-21</strong>: 共有サーバーが重いときに、アプリがサーバーを読みに行き続けて、さらに重くしてしまうことがあったのを直しました。前の読み込みが終わるまで次を始めない、ほかのタブや最小化で隠れている間は読まない、うまくいかないときは間をあける、ようにしました。見るだけの画面が最新の内容に変わるのは、3分おき(画面に戻ったときも同じ)になります。</li>
     <li><strong>2026-12-17</strong>: 月間・年間予定表に出す「企画会議」「職員会議」の名前を、設定タブの「予定表での会議の書き方」で変えられるようにしました(例:「企画」「職会」)。</li>
     <li><strong>2026-12-17</strong>: 授業コマの変更を記録するようにしました。上の「編集の記録」→「授業コマの変更」で、いつ・だれが・どの日の何時間目を、何から何に変えたかを新しい順に見られます。</li>
@@ -8074,12 +8190,13 @@ async function submitPasswordUnlock(){
       busy('ほかの先生が編集していないか、ファイルを確認しています…');
       let file = null, freshText = '', fresh = null, readErr = null;
       try{
-        await withTimeout((async()=>{ file = await fileHandle.getFile(); freshText = await file.text(); fresh = parseDataText(freshText); })(), UNLOCK_TIMEOUT_MS);
+        await runServerTask('ファイルの確認', async()=>{ file = await fileHandle.getFile(); freshText = await file.text(); fresh = parseDataText(freshText); }, UNLOCK_TIMEOUT_MS);
       }catch(e){ readErr = e; }
       if(run !== pwRun) return; // 待っている間に閉じられた
       if(readErr){
         // 読めないまま編集すると、ほかの先生の変更を消すおそれがあるので始めない
-        setPwStatus(`データのファイルを読めなかったので、編集を始めていません。\n理由: ${readErr.message}\n共有サーバーにつながっているか確かめて、もう一度「編集を始める」を押してください。直らないときは、ページを開き直してください。`, true);
+        setPwStatus(readErr.serverBusy ? readErr.message
+          : `データのファイルを読めなかったので、編集を始めていません。\n理由: ${readErr.message}\n共有サーバーが混み合っているようです。押し直したり、ページを開き直したりせず、数分待ってからもう一度「編集を始める」を押してください。`, true);
         return;
       }
       if(isEditLockFresh(fresh.editLock)){
@@ -8098,8 +8215,9 @@ async function submitPasswordUnlock(){
       }
       // 編集を始める前の状態を、その日のうちに1つだけバックアップに取る(共通ルール)
       busy('今日のバックアップを確かめています…');
-      let backupErr = null;
-      try{ await withTimeout(ensureDailyBackup(), UNLOCK_TIMEOUT_MS); }catch(e){ backupErr = e; }
+      let backupErr = null, backedUp = false;
+      try{ backedUp = await runServerTask('今日のバックアップ', ()=> ensureDailyBackup(fresh, freshText), UNLOCK_TIMEOUT_MS); }catch(e){ backupErr = e; }
+      if(backedUp) state.meta.lastDailyBackup = ymdStr(new Date()); // このあとすぐの自動保存で本体に書く
       if(run !== pwRun) return;
       if(backupErr){
         const ok = await askInPwModal(`今日のバックアップを取れませんでした。\n理由: ${backupErr.message}\nバックアップがなくても、編集はできます。`);
