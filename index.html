@@ -1108,7 +1108,7 @@
 // 同じ日に複数回更新した場合に見分けがつくよう、時刻まで含める。
 // 画面右上のバッジに表示するほか、保存時にデータファイルのmetaにも書き込まれるため、
 // 「このファイルはいつの時点のアプリで保存されたか」も後から確認できる。
-const APP_VERSION = '2026-12-21 15:00';
+const APP_VERSION = '2026-12-23 10:00';
 
 const DOW = ['日','月','火','水','木','金','土'];
 
@@ -1325,6 +1325,7 @@ function emptyState(){
     printCounts:[],      // 印刷部数の履歴ログ。{id, date:"YYYY-MM-DD", target:'staff'|'student', staffName:'', count:0, note:''}
     laterNotes:[],       // あとで入れることのメモ(予定入力タブ)。{id, text, month:1〜12 または 0(未定) または 13(来年度の4月以降) または 14(すぐ), done:bool}(2026-12-03)
     extraHourEntries:[], // 授業枠以外の時数(夏休みの活動などを時数に数えるもの)。{id, kind:'教科時数'|'道徳'など, g1, g2, g3, note}(2026-12-11)
+    extraReasons:{}, // 「授業増の一覧」で直した理由。{'YYYY-MM-DD':{g1:'身体計測', …}}。ない学年は、その日の行事から自動で決める(2026-12-23)
     eventHourEntries:[], // 教科授業内に実施する行事(授業中に行う身体計測など)の時数を学年ごとに手入力する一覧。{id, label:'', g1:0, g2:0, g3:0}
                          // 教育課程編成タブで、学校行事の時数に足し、授業時数(必要時数との比較)からは引く(2026-12-10。以前は {hours} 1つだけ)
     editLog:[],          // 編集の記録。誰が・いつ編集したかだけ。{by, start, end}(ISO文字列)。新しい順に200件まで(共通ルール)
@@ -1496,6 +1497,17 @@ function normalizeState(obj){
       const old = num(e.hours), has = ['g1','g2','g3'].some(k=>e[k]!==undefined);
       return { id: e.id || genId(), label: typeof e.label==='string' ? e.label : '',
         g1: has ? num(e.g1) : old, g2: has ? num(e.g2) : old, g3: has ? num(e.g3) : old };
+    });
+  }
+  // 授業増の理由(2026-12-23 追加。古いファイルには無い)
+  {
+    const src = obj.extraReasons && typeof obj.extraReasons==='object' && !Array.isArray(obj.extraReasons) ? obj.extraReasons : {};
+    obj.extraReasons = {};
+    Object.keys(src).forEach(k=>{
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(k) || !src[k] || typeof src[k]!=='object') return;
+      const o = {};
+      ['g1','g2','g3'].forEach(g=>{ if(typeof src[k][g]==='string' && src[k][g].trim()) o[g] = src[k][g]; });
+      if(Object.keys(o).length) obj.extraReasons[k] = o;
     });
   }
   // 授業枠以外の時数(2026-12-11 追加。古いファイルには無い)
@@ -3032,7 +3044,7 @@ async function createNewYearFile(){
     const obj = parseDataText(await (await base.handle.getFile()).text());
     normalizeState(obj);
     const keepFrom = `${base.year}-04-01`; // 前の年度(base.year)の4月より前のものは引き継がない
-    ['days','manualDayFlags','holidayOverrides','mealCountOverrides','actuals'].forEach(k=>{
+    ['days','manualDayFlags','holidayOverrides','mealCountOverrides','actuals','extraReasons'].forEach(k=>{
       if(obj[k] && typeof obj[k]==='object') Object.keys(obj[k]).forEach(d=>{ if(d < keepFrom) delete obj[k][d]; });
     });
     if(Array.isArray(obj.printCounts)) obj.printCounts = obj.printCounts.filter(x=> !x.date || x.date >= `${ny}-04-01`);
@@ -4148,6 +4160,7 @@ function buildStatsExportGrid(titles){
   panels.forEach(({panel, title})=>{
     blocks.push({type:'h2', text:title});
     panel.querySelectorAll('h3, table.stats-table').forEach(el=>{
+      if(el.closest('.no-xlsx')) return; // 画面で入力するためだけの表(授業増の理由)
       if(el.closest('details:not([open])')) return; // たたんである一覧(給食のない日など)は書き出さない
       if(el.tagName==='H3'){ blocks.push({type:'h3', text:el.textContent.trim()}); return; }
       const rows = [...el.querySelectorAll('tr')].map(tr=>({
@@ -5720,7 +5733,7 @@ document.getElementById('actRedoBtn').addEventListener('click', actRedo);
 // ボタンと表は、この並びの順に出す(2026-12-09 ユーザー指定の順)
 const STATS_SECTION_LABELS = [
   ['授業日数', '授業日数'], ['給食', '給食'], ['授業時数', '授業時数'], ['学校行事', '学校行事'],
-  ['欠時数', '欠時数・増加時数'], ['道徳・総合', '道徳・総合・学活・行事の一覧'], ['曜日・時限', '曜日・時限別']
+  ['欠時数', '欠時数・増加時数'], ['授業増の一覧', '授業増の一覧'], ['道徳・総合', '道徳・総合・学活・行事の一覧'], ['曜日・時限', '曜日・時限別']
 ];
 // 設定タブ(2026-12-09。ユーザー「設定タブの内容も長くなってるので、先ほどと同様に見やすく」)
 const SETTINGS_SECTION_LABELS = [
@@ -6032,6 +6045,136 @@ function listAbsentExtraDays(monthList){
   });
   return rows;
 }
+//////// 授業増の一覧(2026-12-23) ////////
+// ユーザー指定の書き方の文にする。例:「・９月９日（水）、11日（金）は、第２学年、職場体験のため１時間増。」
+//  ・数字は、1けたは全角、2けたは半角(ユーザーが意図して使い分けている)。かっこ・句読点は全角
+//  ・同じ月で、学年・理由・時間数が同じ日は1つの文にまとめる(月は初めの日だけに付ける)
+//  ・1〜3年がすべて同じなら「全学年」、2つの学年なら「第１・２学年」
+function docNum(n){ return n>=0 && n<10 ? '０１２３４５６７８９'[n] : String(n); }
+// 行事名に付いた学年(「3年」「1・2年」「(3)」「（1～3年）」など)。{grades:[…], rest:学年を取った名前}。なければ grades は空
+function eventGradeTag(text){
+  const D = '[1-3１-３]', LIST = `${D}(?:\\s*[・、,，／/~～〜\\-－]\\s*${D})*`;
+  const parse = str => {
+    const h = str.replace(/[１-３]/g, c=>'１２３'.indexOf(c)+1);
+    const r = /([1-3])\s*[~～〜\-－]\s*([1-3])/.exec(h);
+    if(r){ const out = []; for(let i=+r[1]; i<=+r[2]; i++) out.push(i); return out; }
+    return [...new Set((h.match(/[1-3]/g)||[]).map(Number))];
+  };
+  let m = new RegExp(`^(.+?)\\s*[(（]\\s*第?(${LIST})\\s*(?:学?年)?\\s*[)）]$`).exec(text);
+  if(m) return { grades:parse(m[2]), rest:m[1] };
+  m = new RegExp(`^第?(${LIST})\\s*学?年(?![生度間目次])\\s*(.+)$`).exec(text); // 「3年生を送る会」は学年の印ではない
+  if(m) return { grades:parse(m[1]), rest:m[2] };
+  return { grades:[], rest:text };
+}
+// その日・その学年の授業増の理由を、行事から決める。{text, many:ほかにも候補の行事がある}
+// 学年の付いた行事 → 増えた時限(①〜⑥)の付いた行事 の順にしぼり、残った中の1つ目を使う。教員のみの行事は、ほかになければ使う
+function autoExtraReason(rec, status, g, idxs){
+  const items = eventItemsOf(rec, status);
+  let c = items.filter(x=>!x.teacher); if(!c.length) c = items;
+  c = c.map(x=>{
+    const head = (/^[①②③④⑤⑥]+/.exec(x.text)||[''])[0];
+    const name = stripTimeNotes(stripPeriodPrefixes(x.text));
+    const tag = eventGradeTag(name);
+    return { name: tag.grades.includes(g) ? tag.rest : name, grades: tag.grades, periods: [...head].map(ch=>'①②③④⑤⑥'.indexOf(ch)) };
+  });
+  const narrow = fn => { const f = c.filter(fn); if(f.length) c = f; };
+  narrow(x=>!x.grades.length || x.grades.includes(g)); narrow(x=>x.grades.includes(g));
+  narrow(x=>!x.periods.length || x.periods.some(i=>idxs.includes(i))); narrow(x=>x.periods.some(i=>idxs.includes(i)));
+  return { text: c.length ? c[0].name : '', many: c.length>1 };
+}
+// 日・学年ごとの授業増(理由つき)
+function listExtraReasons(monthList){
+  return listAbsentExtraDays(monthList).filter(x=>x.extra.length).map(x=>{
+    const key = dkey(x.y, x.m, x.d), status = getDayStatus(x.y, x.m, x.d);
+    const auto = autoExtraReason(x.rec, status, x.g, x.extra.map(e=>e.idx));
+    const own = ((state.extraReasons||{})[key]||{})['g'+x.g] || '';
+    return { key, y:x.y, m:x.m, d:x.d, dow:x.dow, g:x.g, n:x.extra.length, reason: own || auto.text, own: !!own, many: !own && auto.many,
+      events: eventItemsOf(x.rec, status).map(e=>e.text) };
+  });
+}
+// 同じ日で、理由と時間数が同じ学年をまとめる
+function groupExtraByDay(rows){
+  const out = [];
+  rows.forEach(r=>{
+    const hit = out.find(o=>o.key===r.key && o.reason===r.reason && o.n===r.n);
+    if(hit){ hit.grades.push(r.g); hit.many = hit.many || r.many; hit.own = hit.own || r.own; }
+    else out.push({...r, grades:[r.g]});
+  });
+  return out;
+}
+function extraSentences(rows){
+  const lines = [];
+  groupExtraByDay(rows).forEach(r=>{
+    const gk = r.grades.join('・');
+    // 理由がまだない日は、入れ忘れに気づけるようにまとめない
+    const hit = r.reason && lines.find(l=>l.y===r.y && l.m===r.m && l.gk===gk && l.reason===r.reason && l.n===r.n);
+    if(hit) hit.days.push(r); else lines.push({ y:r.y, m:r.m, gk, grades:r.grades, reason:r.reason, n:r.n, days:[r] });
+  });
+  return lines.map(l=>{
+    const days = l.days.map((x,i)=>`${i ? '' : docNum(l.m)+'月'}${docNum(x.d)}日（${DOW[x.dow]}）`).join('、');
+    const who = l.grades.length===3 ? '全学年' : `第${l.grades.map(docNum).join('・')}学年`;
+    return `・${days}は、${who}、${l.reason || '【理由を入れてください】'}のため${docNum(l.n)}時間増。`;
+  });
+}
+let extraSplitDays = new Set(); // 理由を学年ごとに分けて入れる日(画面だけ。保存しない)
+function renderExtraListPanel(monthList, byMonth){
+  const rows = listExtraReasons(monthList), lines = extraSentences(rows);
+  let html = '<div class="panel"><h2>授業増の一覧</h2>';
+  html += `<p class="hint" style="margin-top:0;">増加時数(ふだん授業がないコマに入れた授業)のあった日を、文にしたものです(${byMonth ? 'チェックした月' : '年間'}・${lines.length}件)。理由は、その日の行事の名前から入ります。違うときは、下の表で直してください。</p>`;
+  if(!rows.length) return html + '<p class="preview-empty">授業増のあった日はありません。</p></div>';
+  html += '<p style="margin:0 0 6px;"><button type="button" id="btnCopyExtraList">文をコピー</button> <span id="extraCopyMsg" class="hint"></span></p>';
+  html += '<table class="stats-table hr-list-table" id="extraSentenceTable"><tbody>' + lines.map(t=>`<tr><td style="text-align:left;font-size:14px;">${escapeHtml(t)}</td></tr>`).join('') + '</tbody></table>';
+  html += '<div class="no-xlsx"><h3 class="stats-sub-title">理由を直す</h3>';
+  html += '<p class="hint" style="margin:0 0 6px;">「のため」の前に入る言葉だけを入れます。空にすると、その日の行事の名前に戻ります。黄色の欄は、理由がないか、その日に行事が2つ以上あるので、確かめてください。</p>';
+  html += '<table class="stats-table"><thead><tr><th>日付</th><th>学年</th><th>増</th><th>その日の行事</th><th>理由</th><th></th></tr></thead><tbody>';
+  const groups = [];
+  rows.forEach(r=>{ if(extraSplitDays.has(r.key)) groups.push({...r, grades:[r.g]}); });
+  groupExtraByDay(rows.filter(r=>!extraSplitDays.has(r.key))).forEach(r=>groups.push(r));
+  groups.sort((a,b)=> a.key<b.key ? -1 : a.key>b.key ? 1 : a.grades[0]-b.grades[0]);
+  groups.forEach(r=>{
+    const warn = !r.reason || r.many;
+    html += `<tr><td style="white-space:nowrap;">${r.m}/${r.d}(${DOW[r.dow]})</td><td style="white-space:nowrap;">${r.grades.length===3 ? '全学年' : r.grades.join('・')+'年'}</td><td>${r.n}</td>`
+      + `<td style="text-align:left;">${r.events.map(escapeHtml).join('<br>')}</td>`
+      + `<td><input type="text" class="extra-reason" data-key="${r.key}" data-g="${r.grades.join(',')}" value="${escapeHtml(r.reason)}" placeholder="例: 身体計測" style="width:260px;${warn?'background:#fff4c2;':''}"></td>`
+      + `<td>${r.grades.length>1 ? `<button type="button" class="ghost tiny extra-split" data-key="${r.key}">学年ごとに入れる</button>` : ''}</td></tr>`;
+  });
+  return html + '</tbody></table></div></div>';
+}
+function attachExtraListHandlers(wrap){
+  const copy = document.getElementById('btnCopyExtraList');
+  if(copy) copy.addEventListener('click', async ()=>{
+    const text = [...wrap.querySelectorAll('#extraSentenceTable td')].map(td=>td.textContent).join('\r\n');
+    let ok = false;
+    try{ await navigator.clipboard.writeText(text); ok = true; }
+    catch(e){ // ブラウザの設定で使えないときの、もう1つの方法
+      const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+      try{ ok = document.execCommand('copy'); }catch(e2){}
+      ta.remove();
+    }
+    document.getElementById('extraCopyMsg').textContent = ok ? 'コピーしました。Word などに貼り付けられます。' : 'コピーできませんでした。文をドラッグして選び、Ctrl+C でコピーしてください。';
+  });
+  wrap.querySelectorAll('.extra-split').forEach(b=>{
+    b.disabled = !editUnlocked;
+    b.addEventListener('click', ()=>{ extraSplitDays.add(b.dataset.key); renderStats(); });
+  });
+  wrap.querySelectorAll('.extra-reason').forEach(inp=>{
+    inp.disabled = !editUnlocked;
+    inp.addEventListener('change', ()=>{
+      if(!editUnlocked) return;
+      const v = inp.value.trim().replace(/のため$/, ''); // 途中の全角スペース(「後期　係・委員会決め」)はそのまま残す
+      const o = {...(state.extraReasons[inp.dataset.key]||{})};
+      inp.dataset.g.split(',').forEach(g=>{ if(v) o['g'+g] = v; else delete o['g'+g]; });
+      if(Object.keys(o).length) state.extraReasons[inp.dataset.key] = o; else delete state.extraReasons[inp.dataset.key];
+      markDirty();
+      // Tab で次の欄へ移ってから描き直し、移った先の欄に戻す(続けて入れられるように)
+      setTimeout(()=>{
+        const a = document.activeElement, on = a && a.classList.contains('extra-reason') ? [a.dataset.key, a.dataset.g.split(',')[0]] : null;
+        renderStats();
+        if(on){ const el = [...wrap.querySelectorAll('.extra-reason')].find(x=>x.dataset.key===on[0] && x.dataset.g.split(',').includes(on[1])); if(el){ el.focus({preventScroll:true}); el.select(); } }
+      }, 0);
+    });
+  });
+}
 function renderStats(){
   const wrap = document.getElementById('statsWrap');
   if(!wrap) return;
@@ -6109,6 +6252,8 @@ function renderStats(){
     html += '</tbody></table>';
   }
   html += '<small class="hint">上で月にチェックを入れると、その月だけの一覧になります。</small></div>';
+
+  html += renderExtraListPanel(aeList, selList.length>0); // 授業増の一覧(2026-12-23)
 
   // 授業時数(2026-12-09: 「必要時数との比較」と「授業時数の内訳」を1つにした。「欠」は出さない)
   //   内訳: 記号ごとのコマ数と合計(「行」「欠」は合計に入れない。「行」は右に分けて出す)
@@ -6192,6 +6337,7 @@ function renderStats(){
   applySectionSwitch(wrap, 'statsSectionBar', 'eventapp_statsSection', STATS_SECTION_LABELS); // 表を1つずつ出す
   attachMealsPanelHandlers(wrap);
   attachExtraHourHandlers(wrap);
+  attachExtraListHandlers(wrap);
   wrap.querySelectorAll('.event-hour-label').forEach(inp=>{
     inp.disabled = !editUnlocked;
     inp.addEventListener('change', (e)=>{
@@ -7122,6 +7268,7 @@ document.getElementById('btnHolidayOvrSave').addEventListener('click', ()=>{
 document.getElementById('helpBody').innerHTML = `
   <h4>更新履歴</h4>
   <ul class="changelog">
+    <li><strong>2026-12-23</strong>: 教育課程編成タブに「授業増の一覧」を追加しました。授業増のあった日を「・４月10日（金）は、全学年、身体計測のため１時間増。」の形の文で一覧にし、コピーや Excel への書き出しができます。理由は、その日の行事の名前から入り、直すこともできます。</li>
     <li><strong>2026-12-21</strong>: 「編集する」で許可したあとに固まり、共有サーバーが重くなることがあったのを直しました。共有サーバーへの読み書きは1つずつ行い、前のものが終わるまで次は始めません(押し直しても重なりません)。許可のあとはファイルの場所を確かめるだけにし、返事が遅いときは止めて知らせます。設定タブを開いているときに、画面を描き直すたびにフォルダの中を調べていたのもやめました(バックアップの件数は5分おきに確認)。</li>
     <li><strong>2026-12-21</strong>: 共有サーバーが重いときに、アプリがサーバーを読みに行き続けて、さらに重くしてしまうことがあったのを直しました。前の読み込みが終わるまで次を始めない、ほかのタブや最小化で隠れている間は読まない、うまくいかないときは間をあける、ようにしました。見るだけの画面が最新の内容に変わるのは、3分おき(画面に戻ったときも同じ)になります。</li>
     <li><strong>2026-12-17</strong>: 月間・年間予定表に出す「企画会議」「職員会議」の名前を、設定タブの「予定表での会議の書き方」で変えられるようにしました(例:「企画」「職会」)。</li>
@@ -7384,6 +7531,7 @@ document.getElementById('helpBody').innerHTML = `
     <li>授業時数: 学年ごとに、記号ごとのコマ数と合計(「行」「欠」は合計に入れません。「行」は右に分けて出します)と、必要時数との比較。設定タブの「教科と標準時数」で区分を「教科以外」にした教科(初めは道徳=「道」、総合=「総」、特別活動=「学」)は、その記号の数をそのまま比べます。教科は合計から「教科以外」の記号を除いた数を、「教科」の標準時数の合計(初めは国語〜外国語)と比べます。表の先頭の「授業枠以外の時数」には、①〜⑥に入らない活動(夏休みの活動など)を、増やす時数の種類(教科時数・道徳・総合・特別活動)・学年ごとのコマ数・備考で入れます。内訳の右に「授業枠外」の列で離して出し(何も入れていなくても 0 と出ます)、必要時数との比較では、道徳・総合・特別活動の分はその行の「授業外」の列(3学期と年間計の間)に出して年間計に足し、教科時数の分は「授業枠以外の時数(教科時数)」の行で年間計に足します。下に「教科授業内に実施する行事」(学校行事の表に入れた時数を引く)と「合計」の行があります。「過不足」は年間計から必要時数を引いた数で、足りないときは赤字で「−12」、多いときは青字で「＋5」と出ます。</li>
     <li>学校行事: 学年ごとに、1学期・2学期・3学期(授業枠の①〜⑥に入れた「行」の数)、教科授業内に実施する行事、年間計。教科授業内に実施する行事は、授業の時間に行う身体計測などで、表の下に名前と学年ごとの時数を入れます。学校行事の年間計に足し、授業時数(必要時数との比較)からは引きます。</li>
     <li>欠時数・増加時数: 欠時数(学年ごと)と増加時数(学年ごと)。欠時数は授業のマスに「欠」と入れた数、増加時数は、設定タブの「基本の時間割(曜日ごとのコマ)」で空欄のコマ(ふだん授業がないコマ)に授業を入れた数です(土曜日・日曜日は数えません)。下に、欠時・増加のあった日の一覧(日付・学年・何時間目か・増加は何を入れたか・その日の行事)が出ます。月にチェックを入れると、その月だけの一覧になります。</li>
+    <li>授業増の一覧: 増加時数のあった日を「・４月10日（金）は、全学年、身体計測のため１時間増。」の形の文にします。「文をコピー」で Word などに貼り付けられます。理由は、その日の行事の名前から入り、下の表で直せます(編集中だけ)。同じ月で、学年・理由・時間数が同じ日は1つの文にまとめます。</li>
     <li>道徳・総合・学活・行事の一覧: 学年と期間を選ぶと、種類(道徳・総合・特別活動・行事)ごとに、その記号が入っている日・何時間目か・その日の行事を一覧にします。</li>
     <li>曜日・時限別の実施回数。</li>
     <li>「Excel に書き出す」: 書き出す表にチェックを入れると、1枚のシートに上から並べて書き出します(A4縦)。</li>
