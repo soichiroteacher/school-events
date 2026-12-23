@@ -208,8 +208,8 @@
     // 年間予定表のExcel: 行の高さはどの日も同じ。入りきらない日は文字を小さくする(2026-12-23)
     withState(s=>{ s.days['2026-09-01'] = {eventsAnnual:'始業式\u3000身体計測\u3000避難訓練(引き渡し)\u3000学年保護者会\u3000部活動説明会'}; s.days['2026-09-08'] = {eventsAnnual:'研究発表会'}; }, ()=>{
       const {grid} = buildAnnualExportGrid(2026, 'teacher');
-      const c = grid[3][17], rows = grid.slice(3, 34);
-      check(G, '年間Excel: 行の高さは同じ・多い日だけ文字を小さく', [rows.every(r=>r.ht===26), c.runs[0].sz < 8, annualTextHeight(c.runs) <= 26, c.runs.map(r=>r.text).join('').includes('部活動説明会'), !!grid[10][17].runs], [true, true, true, true, false]);
+      const c = grid[2][17], rows = grid.slice(2, 33);
+      check(G, '年間Excel: 行の高さは同じ・多い日だけ文字を小さく', [rows.every(r=>r.ht===ANNUAL_XLSX.ROW_H), c.runs[0].sz < 8, annualTextHeight(c.runs) <= ANNUAL_XLSX.ROW_H, c.runs.map(r=>r.text).join('').includes('部活動説明会'), !!grid[9][17].runs], [true, true, true, true, false]);
     });
     // 授業コマの変更の記録(2026-12-17)
     {
