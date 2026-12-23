@@ -828,6 +828,10 @@
         元に戻す前・新しい年度のファイルを作る前にも取ります。アプリでは消さないので、多くなったらエクスプローラーで古いものを消してください。
       </p>
       <div class="field-row">
+        <button id="btnCopyServerLog" class="ghost">サーバーとのやりとりの記録をコピー</button> <span id="serverLogMsg" class="hint"></span>
+        <small class="hint">共有サーバーが重いと感じたときに押して、メモ帳などに貼り付け、開発の担当者に渡してください。いつ・何を・何秒かけて読み書きしたかだけの記録です(行事や名前は入りません。このパソコンの分だけ・新しい300件)。</small>
+      </div>
+      <div class="field-row">
         <button id="btnExportData">データを書き出す(バックアップ)</button>
         <small class="hint">今の内容を、このパソコンの「ダウンロード」に保存します(別の場所に控えを残したいとき)。</small>
       </div>
@@ -1108,7 +1112,7 @@
 // 同じ日に複数回更新した場合に見分けがつくよう、時刻まで含める。
 // 画面右上のバッジに表示するほか、保存時にデータファイルのmetaにも書き込まれるため、
 // 「このファイルはいつの時点のアプリで保存されたか」も後から確認できる。
-const APP_VERSION = '2026-12-23 10:00';
+const APP_VERSION = '2026-12-23 15:00';
 
 const DOW = ['日','月','火','水','木','金','土'];
 
@@ -1362,9 +1366,10 @@ const DATA_DIR_INFO_GAP_MS  = 5*60*1000;  // 設定タブの「バックアッ�
 // 前のものが本当に終わる(返事が来る)までは、時間切れのあとでも次を始めない。
 let serverTask = null;      // いまサーバーの返事を待っている仕事 {label, since}
 let writeInFlight = 0;      // いま書いている数(writeToHandle)
-function serverIsBusy(){ return !!serverTask || writeInFlight > 0; }
+let scriptPending = 0;      // 時間切れのあとも、まだ返事の来ていない <script src> の数
+function serverIsBusy(){ return !!serverTask || writeInFlight > 0 || scriptPending > 0; }
 function serverBusyMessage(){
-  const label = serverTask ? serverTask.label : 'データの保存';
+  const label = serverTask ? serverTask.label : writeInFlight ? 'データの保存' : 'データの読み込み';
   const sec = serverTask ? Math.round((Date.now() - serverTask.since)/1000) : 0;
   return `共有サーバーの返事を待っています(${label}${sec ? '・' + sec + '秒前から' : ''})。\n\nサーバーが混み合っているようです。押し直したり、ページを開き直したりせず、数分待ってからもう一度試してください。\n(押し直すと、サーバーへの読み書きが重なって、さらに重くなります)`;
 }
@@ -1381,6 +1386,64 @@ function runServerTask(label, fn, ms){
     if(e && e.message === '共有サーバーから返事がありません') e.serverTimeout = true;
     throw e;
   });
+}
+// ボタンから始める仕事(戻す・新しい年度を作る など)を、窓口を通して動かす
+async function serverExclusive(label, fn){
+  if(serverIsBusy()){ alert(serverBusyMessage()); return; }
+  try{ await runServerTask(label, fn); }catch(e){ alert(label+'ができませんでした: '+e.message); }
+  refreshDataDirUI();
+}
+// ---- サーバーとのやりとりの記録(2026-12-23) ----
+// ユーザー: 「まだ、行事予定アプリを使ったときにサーバーが重くなっている気がします」。
+// 共有サーバーで何に何秒かかったかは、開発の側からは見られない。このパソコンのブラウザ(localStorage)にだけ残し、
+// 設定タブの「記録をコピー」で開発者に渡せるようにする。サーバーには書かない。中身(行事や名前)は残さず、ファイル名・大きさ・時間だけ。
+const SERVER_LOG_KEY = 'eventapp_serverLog', SERVER_LOG_MAX = 300;
+let serverLog = []; try{ serverLog = JSON.parse(localStorage.getItem(SERVER_LOG_KEY)||'[]'); if(!Array.isArray(serverLog)) serverLog = []; }catch(e){ serverLog = []; }
+const serverLogRunning = new Set();
+let serverLogTimer = null;
+function serverLogAdd(o, ms, kb, err){
+  serverLog.push({ t:Date.now()-(ms||0), o, ...(ms===undefined?{}:{ms:Math.round(ms)}), ...(kb?{kb:Math.round(kb)}:{}), ...(err?{e:String(err)}:{}) });
+  if(serverLog.length > SERVER_LOG_MAX) serverLog = serverLog.slice(-SERVER_LOG_MAX);
+  if(!serverLogTimer) serverLogTimer = setTimeout(()=>{ serverLogTimer = null; try{ localStorage.setItem(SERVER_LOG_KEY, JSON.stringify(serverLog)); }catch(e){} }, 1000);
+}
+function serverLogRun(o, kb, fn){
+  const item = { o, t:Date.now() }; serverLogRunning.add(item);
+  const end = err => { serverLogRunning.delete(item); serverLogAdd(o, Date.now()-item.t, kb, err && err.name); };
+  let p; try{ p = fn(); }catch(e){ end(e); throw e; }
+  p.then(()=>end(), end);
+  return p;
+}
+(function(){
+  if(!window.FileSystemDirectoryHandle || !window.FileSystemFileHandle || !window.FileSystemWritableFileStream) return;
+  const wrap = (proto, k, label, kbOf) => { const org = proto[k]; if(!org) return; proto[k] = function(...a){ return serverLogRun(label(this, a), kbOf ? kbOf(a) : 0, ()=>org.apply(this, a)); }; };
+  const D = FileSystemDirectoryHandle.prototype, F = FileSystemFileHandle.prototype, W = FileSystemWritableFileStream.prototype;
+  wrap(D, 'getFileHandle', (h,a)=>'ファイルを探す '+a[0]);
+  wrap(D, 'getDirectoryHandle', (h,a)=>'フォルダを探す '+a[0]);
+  wrap(F, 'getFile', h=>'更新日時を見る '+h.name);
+  wrap(F, 'createWritable', h=>'書く準備 '+h.name);
+  wrap(W, 'write', ()=>'書く', a=> typeof a[0]==='string' ? new Blob([a[0]]).size/1024 : 0);
+  wrap(W, 'close', ()=>'書き終える(元のファイルと入れ替え)');
+  const values = D.values;
+  D.values = function(){ const it = values.call(this), name = this.name;
+    return (async function*(){ const t = Date.now(); let n = 0; try{ for await (const e of it){ n++; yield e; } } finally { serverLogAdd(`フォルダの一覧 ${name}(${n}件)`, Date.now()-t); } })(); };
+  const text = File.prototype.text || Blob.prototype.text;
+  File.prototype.text = function(){ return serverLogRun('全体を読む '+this.name, this.size/1024, ()=>text.call(this)); };
+  // 画面の処理で1秒以上固まったとき(サーバーが原因の待ちと見分けるため)
+  try{ new PerformanceObserver(l=> l.getEntries().forEach(e=>{ if(e.duration >= 1000) serverLogAdd('(画面の処理で固まった。サーバーではない)', e.duration); })).observe({entryTypes:['longtask']}); }catch(e){}
+})();
+function serverLogText(){
+  const time = t => new Date(t).toLocaleString('ja-JP');
+  const line = x => `${time(x.t)}  ${x.o}${x.kb ? '  '+x.kb+'KB' : ''}${x.ms===undefined ? '' : '  '+(x.ms/1000).toFixed(1)+'秒'}${x.e ? '  失敗('+x.e+')' : ''}`;
+  return [`行事予定 v${APP_VERSION}  サーバーとのやりとりの記録  ${time(Date.now())}`, ...serverLog.map(line),
+    ...[...serverLogRunning].map(x=>`${time(x.t)}  ${x.o}  まだ返事がない(${Math.round((Date.now()-x.t)/1000)}秒)`)].join('\r\n');
+}
+async function copyTextToClipboard(text){
+  try{ await navigator.clipboard.writeText(text); return true; }
+  catch(e){ // ブラウザの設定で使えないときの、もう1つの方法
+    const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+    let ok = false; try{ ok = document.execCommand('copy'); }catch(e2){}
+    ta.remove(); return ok;
+  }
 }
 // 月間・年間予定表に出す会議の名前(設定タブ「予定表での会議の書き方」)。空なら元の名前
 // 2026-12-17 ユーザー「企画会議→企画、職員会議→職会など」
@@ -2758,6 +2821,7 @@ async function doOpen(){
       types:[{ description:'行事予定データ', accept:{'text/javascript':['.js'], 'application/json':['.json','.dat']} }],
       ...(startIn ? {startIn} : {})
     });
+    await runServerTask('ファイルを開く', async()=>{
     // データのフォルダの本体そのものを選んだときは、いつもどおり開く(見るだけにしない)
     if(dataDirHandle){
       try{
@@ -2767,6 +2831,7 @@ async function doOpen(){
       }catch(e){}
     }
     await openViewOnly(handle, 'manual');
+    }, REFRESH_TIMEOUT_MS);
   }catch(e){ if(e.name!=='AbortError') alert('開けませんでした: '+e.message); }
 }
 function loadStateFromText(text){
@@ -2844,16 +2909,20 @@ function setFileBanner(html, kind){
 function onBannerClick(id, fn){ const el = document.getElementById(id); if(el) el.addEventListener('click', fn); }
 // 前に選んだフォルダが使えなかった理由(画面に出す。再起動のたびにフォルダを選ぶ画面になる、という声があったため 2026-12-09)
 let lastDirProblem = '';
+let permissionDenied = false; // 直前に、許可の窓で「許可しない」が選ばれた(または閉じられた)
 function setDirProblem(msg){
   lastDirProblem = msg;
   try{ localStorage.setItem('eventapp_dirProblem', new Date().toLocaleString('ja-JP') + ' ' + msg); }catch(e){}
 }
 async function ensureDirPermission(dir, ask){
+  permissionDenied = false;
   try{
     if(await dir.queryPermission({mode:'readwrite'}) === 'granted') return true;
     if(!ask) return false;
     const r = await dir.requestPermission({mode:'readwrite'});
     if(r === 'granted') return true;
+    permissionDenied = true;
+    serverLogAdd('(許可の窓で「許可しない」または閉じた)');
     setDirProblem('フォルダの編集の許可が得られませんでした(許可の窓で「許可しない」が選ばれたか、窓が閉じられました)');
   }catch(e){ setDirProblem(`フォルダの許可を確かめられませんでした(${e.name}: ${e.message})`); }
   return false;
@@ -2914,14 +2983,14 @@ async function countBackups(){
 }
 
 // ---- 開く ----
-async function openMainFile(handle, year){
+async function openMainFile(handle, year, mains){
   await openHandleAsCurrentFile(handle);
   viewOnly = false; viewOnlyName = ''; mainYear = year; scriptYear = null;
   // 年度はファイル名で決まる(中身の年度がずれていたら名前に合わせる。保存すると中身も直る)
   if(state.meta.fiscalYear !== year){ state.meta.fiscalYear = year; populateMonthSelect(); refreshAll(); }
   setCurrentFileDisplay(handle.name);
   applyLockUI();
-  await updateYearBanner();
+  await updateYearBanner(mains);
 }
 async function openViewOnly(handle, mode){
   const file = await handle.getFile();
@@ -2938,8 +3007,8 @@ async function openViewOnly(handle, mode){
   } else {
     setFileBanner(`見るだけで開いています:「${escapeHtml(handle.name)}」${atText}。編集はできません。 <button id="fbRestore">この内容に戻す</button> <button id="fbBack">いつものファイルに戻る</button>`, 'warn');
   }
-  onBannerClick('fbRestore', restoreToMain);
-  onBannerClick('fbBack', backToMain);
+  onBannerClick('fbRestore', ()=> serverExclusive('この内容に戻す', restoreToMain));
+  onBannerClick('fbBack', ()=> serverExclusive('いつものファイルを開く', backToMain));
   setStatus(`「${handle.name}」を見るだけで開きました`, 'saved');
 }
 // データのフォルダから、年度が一番新しい本体を開く(なければ移し替えの案内・新しく始める案内)
@@ -2953,13 +3022,13 @@ async function openFromDataDir(dir, ask){
   if(!await ensureDirPermission(dir, ask)) return false;
   dataDirHandle = dir;
   const mains = await listMainFiles(dir);
-  if(mains.length){ await openMainFile(mains[0].handle, mains[0].year); return true; }
+  if(mains.length){ await openMainFile(mains[0].handle, mains[0].year, mains); return true; }
   const cand = await findMigrationCandidate(dir);
   if(cand){ await openViewOnly(cand, 'migrate'); return true; }
   fileHandle = null; mainYear = null; viewOnly = false;
   const fy = currentFiscalYear();
   setFileBanner(`データのフォルダ「${escapeHtml(dir.name)}」に、まだデータのファイルがありません。 <button id="fbNewStart">「${escapeHtml(mainFileName(fy))}」を作って始める</button>(見本で試すときは、設定タブの「サンプルデータをすぐに試す」)`, 'info');
-  onBannerClick('fbNewStart', ()=> startNewFile(fy));
+  onBannerClick('fbNewStart', ()=> serverExclusive('新しいファイルを作る', ()=> startNewFile(fy)));
   applyLockUI();
   return true;
 }
@@ -2976,21 +3045,22 @@ async function startNewFile(fy){
   }catch(e){ alert('ファイルを作れませんでした: '+e.message+'\n\nデータのフォルダに書き込めるか(共有サーバーにつながっているか)確かめてください。'); }
 }
 // 本体の年度についてのお知らせ(新しい年度のファイルがある/今の年度のファイルがまだない)
-async function updateYearBanner(){
+async function updateYearBanner(known){ // known: 見たばかりの一覧があれば使い回す
   if(!dataDirHandle || viewOnly || !mainYear) return;
-  let mains = [];
-  try{ mains = await listMainFiles(dataDirHandle); }catch(e){ return; }
+  let mains = known;
+  if(!mains) try{ mains = await listMainFiles(dataDirHandle); }catch(e){ return; }
+  lastYearProbe = Date.now();
   const newest = mains[0];
   const cfy = currentFiscalYear();
   if(newest && newest.year > mainYear){
     setFileBanner(`新しい年度のファイル「${escapeHtml(newest.handle.name)}」があります。いま開いているのは「${escapeHtml(mainFileName(mainYear))}」です。 <button id="fbOpenNewest">「${escapeHtml(newest.handle.name)}」を開く</button>`, 'warn');
     onBannerClick('fbOpenNewest', async ()=>{
       if(editUnlocked){ alert('編集中です。先に「🔒 編集を終える」を押してください。'); return; }
-      await openMainFile(newest.handle, newest.year);
+      await serverExclusive('ファイルを開く', ()=> openMainFile(newest.handle, newest.year));
     });
   } else if(mainYear < cfy){
     setFileBanner(`今の年度(${cfy}年度)のファイルがまだありません。いまは「${escapeHtml(mainFileName(mainYear))}」を開いています。 <button id="fbNewYear">${cfy}年度のファイルを作る</button>`, 'info');
-    onBannerClick('fbNewYear', createNewYearFile);
+    onBannerClick('fbNewYear', ()=> serverExclusive('新しい年度のファイルを作る', createNewYearFile));
   } else {
     setFileBanner('');
   }
@@ -3079,7 +3149,7 @@ async function chooseDataDir(){
     dataDirHandle = dir;
     try{ await idbSet('dataDirHandle', dir); }catch(e){ setDirProblem(`選んだフォルダをブラウザに覚えられませんでした(${e.name}: ${e.message})`); }
     try{ localStorage.setItem('eventapp_dirChosenOnce', '1'); }catch(e){}
-    await openFromDataDir(dir, true);
+    await runServerTask('フォルダを開く', ()=> openFromDataDir(dir, false), REFRESH_TIMEOUT_MS);
     refreshDataDirUI();
     return true;
   }catch(e){ if(e.name!=='AbortError') alert('フォルダを選べませんでした: '+e.message); }
@@ -3087,6 +3157,7 @@ async function chooseDataDir(){
 // <script src> で本体を読む(見るだけの先生用。フォルダを選ばなくても読める)。
 // フォルダの中の一覧はブラウザから見られないので、来年度・今年度・前年度の名前を順に試し、読めた中で一番新しい年度を使う。
 // 前の中身がブラウザに残らないよう ?t=時刻 を付ける。キーの名前には頼らず、読む前になかったキーを探す。
+const SCRIPT_TIMEOUT = {}; // loadDataScript が時間切れになった印
 function loadDataScript(filename){
   return new Promise(resolve=>{
     const before = new Set(Object.keys(window.KOMU_DATA || {}));
@@ -3104,8 +3175,15 @@ function loadDataScript(filename){
     el.onerror = ()=> done(null);
     // 共有サーバーが返事をしないと onload も onerror も来ず、待ち続けてしまう。
     // そのまま次の読み直しが重なると、サーバーへの読み込みがたまっていくので、時間を切る(2026-12-21)
-    const timer = setTimeout(()=>{ el.onload = el.onerror = null; done(null); }, SCRIPT_LOAD_TIMEOUT_MS);
-    const finish = done; done = (obj)=>{ clearTimeout(timer); finish(obj); };
+    // 時間切れのあとも、本当に返事が来るまでは窓口をふさぐ(scriptPending)。遅れて届いた中身は使わずに捨てる(2026-12-23)
+    const t0 = Date.now(), running = { o:'全体を読む(見るだけ) '+filename, t:t0 }; serverLogRunning.add(running);
+    const log = err => { serverLogRunning.delete(running); serverLogAdd(running.o, Date.now()-t0, 0, err); };
+    const timer = setTimeout(()=>{
+      scriptPending++;
+      const late = ()=>{ scriptPending--; log('時間切れのあとに返事'); const all = window.KOMU_DATA||{}; Object.keys(all).forEach(k=>{ if(!before.has(k)) delete all[k]; }); el.remove(); };
+      el.onload = el.onerror = late; resolve(SCRIPT_TIMEOUT);
+    }, SCRIPT_LOAD_TIMEOUT_MS);
+    const finish = done; done = (obj)=>{ clearTimeout(timer); log(obj ? '' : 'ない・読めない'); finish(obj); };
     document.head.appendChild(el);
   });
 }
@@ -3122,6 +3200,7 @@ async function openViaScripts(quiet){
   }
   for(const y of years){
     const obj = await loadDataScript(mainFileName(y));
+    if(obj === SCRIPT_TIMEOUT) throw new Error('共有サーバーから返事がありません'); // ほかの年度を続けて読みに行かない
     if(obj && obj.meta && obj.days){
       const savedBefore = state && state.meta && state.meta.savedAt;
       if(quiet && scriptYear === y && savedBefore && obj.meta.savedAt === savedBefore) return true; // 変わっていない
@@ -3158,7 +3237,8 @@ async function startupOpenDataDir(){
     setFileBanner('共有サーバーの返事を待っています。サーバーが混み合っているようです。ページを開き直さず、数分待ってから開き直してください。', 'warn');
     return;
   }
-  if(await openViaScripts(false)) return;
+  try{ if(await runServerTask('起動時の読み込み', ()=> openViaScripts(false))) return; }
+  catch(e){ setFileBanner('共有サーバーから返事がありません。サーバーが混み合っているようです。ページを開き直さず、数分待ってから開き直してください。', 'warn'); return; }
   // 3) 読めなかった: まだ行事予定_○年度.js がない(移し替え前)、またはアプリとデータが別の場所にある
   setFileBanner(`データのファイル(行事予定_○年度.js)が、アプリと同じフォルダに見つかりませんでした。編集する先生は「データのフォルダを選ぶ」で、アプリ(index.html)のあるフォルダを選んでください(以前のファイルからの移し替えもここから行います)。 <button id="fbChooseDir">データのフォルダを選ぶ</button>`, 'info');
   onBannerClick('fbChooseDir', chooseDataDir);
@@ -3167,7 +3247,6 @@ async function startupOpenDataDir(){
 // 見るだけで開いている年度(scriptYear)が分かっていれば、許可を取ったあと、その名前のファイルがあるかを1回確かめるだけにする。
 // 中身は、このあと名前を入れて「編集を始める」を押したときに1回だけ読む(以前は、ここでフォルダの一覧を2回見て、ファイル全体も読んでいた)。
 async function openFolderForEdit(dir){
-  if(!await ensureDirPermission(dir, true)) return false;
   dataDirHandle = dir;
   if(scriptYear){
     let h = null;
@@ -3186,11 +3265,18 @@ async function openFolderForEdit(dir){
 }
 // 「編集する」を押したとき: 編集にはフォルダの書き込みの許可が要る。
 // 選んだことがなければ選んでもらい、許可が切れていれば取り直す(ボタンを押したときでないと許可の画面は出せない)
+let preparingEdit = false; // 許可の窓を出している間に、もう一度押されても重ねない
 async function prepareFolderForEdit(){
+  if(preparingEdit) return false;
+  preparingEdit = true;
+  try{ return await prepareFolderForEditCore(); } finally{ preparingEdit = false; }
+}
+async function prepareFolderForEditCore(){
   if(sampleMode || fileHandle) return true;
   if(viewOnly) return false;
   if(!supportsFSA){ alert('このブラウザでは編集できません。Chrome または Edge で開いてください。'); return false; }
   lastDirProblem = '';
+  if(serverIsBusy()){ alert(serverBusyMessage()); return false; }
   if(!dataDirHandle){
     try{ dataDirHandle = await idbGet('dataDirHandle'); }catch(e){ setDirProblem(`ブラウザの保存場所(IndexedDB)を読めませんでした(${e.name}: ${e.message})`); }
   }
@@ -3199,8 +3285,16 @@ async function prepareFolderForEdit(){
     // 許可の窓はボタンを押した直後にしか出せないので、ここまでに時間のかかる処理をはさまない。
     // 前の読み書きが終わっていなければ始めない。返事が遅くても、自動ではやり直さない(重ならないように。2026-12-21)
     if(serverIsBusy()){ alert(serverBusyMessage()); return false; }
+    // 許可の窓は、先生が答えるまで待つもの(サーバーの返事ではない)なので、窓口と時間切れの外で出す。
+    // 以前は中に入れていて、20秒迷うと「サーバーから返事がない」と出て止まっていた(2026-12-23)
+    const granted = await ensureDirPermission(dataDirHandle, true);
+    if(!granted && permissionDenied){
+      // 許可しなかったときは、ここで終わる。以前は「フォルダを選び直す」画面に進み、共有サーバーのフォルダを開く画面が出ていた(2026-12-23)
+      alert('許可しなかったので、編集は始めていません(見るだけなら、このまま使えます)。\n\n編集するときは、もう一度「編集する」を押して、「許可する」(変更を保存)を選んでください。');
+      return false;
+    }
     let ok = false;
-    try{ ok = await runServerTask('編集の準備', ()=> openFolderForEdit(dataDirHandle), EDIT_PREP_TIMEOUT_MS); }
+    if(granted) try{ ok = await runServerTask('編集の準備', ()=> openFolderForEdit(dataDirHandle), EDIT_PREP_TIMEOUT_MS); }
     catch(e){
       if(e.serverBusy || e.serverTimeout){
         setDirProblem(`「編集する」の準備で、共有サーバーから返事がありませんでした`);
@@ -3228,7 +3322,7 @@ async function prepareFolderForEdit(){
 let dataDirInfo = { at:0, dir:null, backups:null, next:null };
 async function refreshDataDirUI(force){
   const st = document.getElementById('dataDirStatus');
-  if(!st) return;
+  if(!st || document.getElementById('mainSettings').style.display==='none') return; // 設定タブを見ていないときは調べない(2026-12-23)
   const stale = force===true || dataDirInfo.dir !== dataDirHandle || Date.now() - dataDirInfo.at > DATA_DIR_INFO_GAP_MS;
   if(stale && dataDirHandle && !sampleMode && !serverIsBusy()){
     try{
@@ -6144,13 +6238,7 @@ function attachExtraListHandlers(wrap){
   const copy = document.getElementById('btnCopyExtraList');
   if(copy) copy.addEventListener('click', async ()=>{
     const text = [...wrap.querySelectorAll('#extraSentenceTable td')].map(td=>td.textContent).join('\r\n');
-    let ok = false;
-    try{ await navigator.clipboard.writeText(text); ok = true; }
-    catch(e){ // ブラウザの設定で使えないときの、もう1つの方法
-      const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
-      try{ ok = document.execCommand('copy'); }catch(e2){}
-      ta.remove();
-    }
+    const ok = await copyTextToClipboard(text);
     document.getElementById('extraCopyMsg').textContent = ok ? 'コピーしました。Word などに貼り付けられます。' : 'コピーできませんでした。文をドラッグして選び、Ctrl+C でコピーしてください。';
   });
   wrap.querySelectorAll('.extra-split').forEach(b=>{
@@ -7268,6 +7356,7 @@ document.getElementById('btnHolidayOvrSave').addEventListener('click', ()=>{
 document.getElementById('helpBody').innerHTML = `
   <h4>更新履歴</h4>
   <ul class="changelog">
+    <li><strong>2026-12-23</strong>: 「編集する」で「許可しない」を選ぶと、フォルダを選ぶ画面に進んでしまっていたのを、そこで終わるようにしました。許可の窓を20秒以上開いたままにすると「サーバーから返事がない」と出て止まっていたのも直しました。編集を始めたあとの、余分なフォルダの確認をなくしました。設定タブの「データ・バックアップ」に「サーバーとのやりとりの記録をコピー」を付けました(重いと感じたときの原因調べ用)。</li>
     <li><strong>2026-12-23</strong>: 教育課程編成タブに「授業増の一覧」を追加しました。授業増のあった日を「・４月10日（金）は、全学年、身体計測のため１時間増。」の形の文で一覧にし、コピーや Excel への書き出しができます。理由は、その日の行事の名前から入り、直すこともできます。</li>
     <li><strong>2026-12-21</strong>: 「編集する」で許可したあとに固まり、共有サーバーが重くなることがあったのを直しました。共有サーバーへの読み書きは1つずつ行い、前のものが終わるまで次は始めません(押し直しても重なりません)。許可のあとはファイルの場所を確かめるだけにし、返事が遅いときは止めて知らせます。設定タブを開いているときに、画面を描き直すたびにフォルダの中を調べていたのもやめました(バックアップの件数は5分おきに確認)。</li>
     <li><strong>2026-12-21</strong>: 共有サーバーが重いときに、アプリがサーバーを読みに行き続けて、さらに重くしてしまうことがあったのを直しました。前の読み込みが終わるまで次を始めない、ほかのタブや最小化で隠れている間は読まない、うまくいかないときは間をあける、ようにしました。見るだけの画面が最新の内容に変わるのは、3分おき(画面に戻ったときも同じ)になります。</li>
@@ -8280,6 +8369,7 @@ document.getElementById('btnUnlock').addEventListener('click', ()=>{
 // 編集を始める入口(「編集する」ボタンと、表のマスを押したとき)。
 // 見るだけの先生がフォルダを選ばずに開いているときは、ここでフォルダの許可を取る(取らないと、編集しても保存先がない)
 function startEditFlow(){
+  serverLogAdd('(「編集する」を押した)');
   prepareFolderForEdit().then(ok=>{ if(ok) openPasswordModal(); })
     .catch(e=>{ console.error(e); alert('編集の準備ができませんでした。ページを開き直して、もう一度試してください。\n理由: '+e.message); });
 }
@@ -8511,8 +8601,9 @@ document.querySelectorAll('input[name="icsAud"]').forEach(r=> r.addEventListener
 
 //////////////////////// ファイル操作ボタン ////////////////////////
 document.getElementById('btnOpen').addEventListener('click', doOpen);
+document.getElementById('btnCopyServerLog').addEventListener('click', async()=>{ const ok = await copyTextToClipboard(serverLogText()); document.getElementById('serverLogMsg').textContent = ok ? `コピーしました(${serverLog.length}件)` : 'コピーできませんでした'; });
 document.getElementById('btnChooseDataDir').addEventListener('click', chooseDataDir);
-document.getElementById('btnNewYearFile').addEventListener('click', createNewYearFile);
+document.getElementById('btnNewYearFile').addEventListener('click', ()=> serverExclusive('新しい年度のファイルを作る', createNewYearFile));
 document.getElementById('btnExportData').addEventListener('click', exportDataDownload);
 document.getElementById('btnSave').addEventListener('click', doSave);
 document.getElementById('btnExportTeacherXlsx').addEventListener('click', ()=> openMonthPickerModal('teacher'));
