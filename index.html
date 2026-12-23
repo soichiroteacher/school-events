@@ -416,6 +416,8 @@
   /* 日ごとの行を1.5〜2倍程度に広げ、日・曜・年間行事の内容が上端でそろうようにする(縦中央だと
      複数行にわたる内容の時に日付が浮いて見えてずれて見えるため) */
   table.annual-tbl td{height:40px;}
+  /* 行の高さは、どの日も同じ(2026-12-23)。入りきらない文字は fitAnnualPreview が小さくする */
+  .annual-ev{max-height:32px;overflow:hidden;}
   table.annual-tbl td.pv-daynum, table.annual-tbl td.pv-dow, table.annual-tbl td.pv-events{vertical-align:top;padding-top:5px;}
   /* 年計・学期計・月計は別テーブルにして各月の一番下に固定する(月ごとに行事の文字数が違い、
      日ごとの表の高さがまちまちになるため、これを別立てにしないと数字の位置が月ごとにずれてしまう) */
@@ -1112,7 +1114,7 @@
 // 同じ日に複数回更新した場合に見分けがつくよう、時刻まで含める。
 // 画面右上のバッジに表示するほか、保存時にデータファイルのmetaにも書き込まれるため、
 // 「このファイルはいつの時点のアプリで保存されたか」も後から確認できる。
-const APP_VERSION = '2026-12-23 17:00';
+const APP_VERSION = '2026-12-23 19:00';
 
 const DOW = ['日','月','火','水','木','金','土'];
 
@@ -4884,25 +4886,20 @@ function exportStackedMonthsXlsx(audience, selectedMonths, markReferenceAfterFir
 }
 
 //////////////////////// Excel出力: 年間予定表 ////////////////////////
-// 日の行の高さと、行事の列の幅(2026-12-17 ユーザー「年間行事予定表の欄に入りきらず、かけているところがある」)。
-// 以前は高さが 26pt(8ptの文字で2行分)で固定だったので、3行以上になる日は下が欠けていた。行数に合わせて、その行だけ高くする。
-// A3横1枚に縮めて印刷するので、表が大きくなるほど文字は小さくなる。そこで
-//  1. 縦に入りきらないときは、行事がどの月も1行以下の行を詰める
-//  2. 行事の列の幅をいくつか試し、印刷の文字が一番大きくなる幅にする(ふつうの年は初めの 18 のまま)
-// 寸法は、書き出したファイルを本物の Excel で開いて測った値。
+// 日の行の高さは、どの日も同じにする(2026-12-23 ユーザー「セルの高さは変えないようにしてください」)。
+// 2026-12-17 には、文字が欠けないように行事の多い日の行を高くしていたが、やめた。
+// 代わりに、入りきらないマスの文字だけを小さくして、欠けないようにする。寸法は、本物の Excel で測った値。
 const ANNUAL_XLSX = {
-  ROW_H:26, MIN_ROW_H:18,            // ふつうの行の高さ・詰めるときの高さ(1行分)(pt)
-  COL_W:18, COL_W_MAX:28,            // 行事の列の幅(Excel の文字数)
-  PT_PER_W:5.25, DAY_COLS_PT:25.5,   // 列の幅1あたりの pt・「日」「曜」の2列の pt
-  TEXT_MARGIN:14,                    // 列の幅のうち、文字を入れられないとみなす分(余白・禁則・印刷時のずれ)
-  OTHER_H:44 + 22 + 20 + 26*3,       // 日の行以外の高さ(タイトル・出力日・見出し・月計など3行)
-  PAGE_W:1161, PAGE_H:798 };         // A3横の、余白を除いた大きさ(pt)
-// 折り返したあとの高さ(pt)を見積もる。cell は {v} か {runs:[{text,sz}]}(保護者来校の行事は大きい文字)
-function annualCellTextHeight(cell, colW){
-  const maxW = colW*ANNUAL_XLSX.PT_PER_W - ANNUAL_XLSX.TEXT_MARGIN;
-  const runs = cell.runs || [{text:String(cell.v||''), sz:8}];
+  ROW_H:26, COL_W:18,                // 日の行の高さ(pt)・行事の列の幅(Excel の文字数)
+  FONT:8, MIN_FONT:3.5,              // ふつうの文字の大きさ・小さくする限度(pt)
+  JOIN_BELOW:6.5,                    // 行事ごとの改行だとこれより小さくなるときは、改行をやめて全角スペースでつなぐ
+  PT_PER_W:5.25,                     // 列の幅1あたりの pt
+  TEXT_MARGIN:14 };                  // 列の幅のうち、文字を入れられないとみなす分(余白・禁則・印刷時のずれ)
+// 折り返したあとの高さ(pt)を見積もる。runs は [{text,sz}](保護者来校の行事は大きい文字)
+function annualTextHeight(runs){
+  const maxW = ANNUAL_XLSX.COL_W*ANNUAL_XLSX.PT_PER_W - ANNUAL_XLSX.TEXT_MARGIN;
   let total = 0, w = 0, sz = 0;
-  const endLine = ()=>{ const s = sz||8; total += s*(s>8 ? 1.75 : 1.6); w = 0; sz = 0; }; // 8ptで1行12.75pt、9.5ptで16.5pt
+  const endLine = ()=>{ const h = sz||runs[0].sz; total += h*(h>8 ? 1.75 : 1.6); w = 0; sz = 0; }; // 8ptで1行12.75pt、9.5ptで16.5pt
   runs.forEach(r=>{ for(const ch of r.text){
     if(ch==='\n'){ endLine(); continue; }
     const cw = r.sz * (/[\x20-\x7e\uff61-\uff9f]/.test(ch) ? 0.65 : 1); // 半角
@@ -4912,26 +4909,30 @@ function annualCellTextHeight(cell, colW){
   endLine();
   return total;
 }
-// 日の行(grid の firstRow から count 行)に高さ(ht)を付け、行事の列の幅を返す
-function fitAnnualRows(grid, firstRow, count){
-  const A = ANNUAL_XLSX, rows = grid.slice(firstRow, firstRow+count);
-  let best = null;
-  for(let colW=A.COL_W; colW<=A.COL_W_MAX; colW++){
-    const need = rows.map(row=> Math.max(0, ...row.filter((c,i)=> i%3===2 && c).map(c=>annualCellTextHeight(c, colW))));
-    const hs = need.map(h=> Math.max(A.ROW_H, Math.ceil(h)));
-    const scaleW = A.PAGE_W / (12*(A.DAY_COLS_PT + colW*A.PT_PER_W));
-    const total = ()=> hs.reduce((a,b)=>a+b, A.OTHER_H);
-    const over = total() - A.PAGE_H/scaleW;
-    const slim = need.map((h,i)=>i).filter(i=> need[i] <= A.MIN_ROW_H);
-    if(over > 0 && slim.length){
-      const h = Math.max(A.MIN_ROW_H, Math.floor(A.ROW_H - over/slim.length));
-      slim.forEach(i=>{ hs[i] = h; });
+// マスに入る一番大きい文字にした cell を返す(初めから入るときは、そのまま)
+function fitAnnualCell(cell){
+  const A = ANNUAL_XLSX;
+  const base = cell.runs || [{text:String(cell.v||''), sz:A.FONT, bold:false}];
+  const fit = runs => {
+    for(let f=A.FONT; ; f-=0.5){
+      const rs = runs.map(r=>({...r, sz: Math.round(r.sz*f/A.FONT*2)/2}));
+      if(f<=A.MIN_FONT || annualTextHeight(rs) <= A.ROW_H) return {f, rs};
     }
-    const scale = Math.min(scaleW, A.PAGE_H/total());
-    if(!best || scale > best.scale + 0.005) best = {colW, hs, scale};
+  };
+  let best = fit(base);
+  if(best.f === A.FONT) return cell;
+  if(best.f < A.JOIN_BELOW){
+    const joined = fit(base.map(r=>({...r, text:r.text.replace(/\n/g, '\u3000')})));
+    if(joined.f > best.f) best = joined;
   }
-  rows.forEach((row,i)=>{ row.ht = best.hs[i]; });
-  return best.colW;
+  return {runs:best.rs, style:cell.style};
+}
+// 日の行(grid の firstRow から count 行)の高さをそろえ、入りきらないマスの文字を小さくする
+function fitAnnualRows(grid, firstRow, count){
+  grid.slice(firstRow, firstRow+count).forEach(row=>{
+    row.ht = ANNUAL_XLSX.ROW_H;
+    row.forEach((c,i)=>{ if(i%3===2 && c) row[i] = fitAnnualCell(c); });
+  });
 }
 function buildAnnualExportGrid(fy, audience){
   const months = fiscalMonthList(fy);
@@ -5034,10 +5035,10 @@ function buildAnnualExportGrid(fy, audience){
     merges.push(`${colLetter(base+1)}${sumRowBase+3}:${colLetter(base+3)}${sumRowBase+3}`);
   });
 
-  const evColW = fitAnnualRows(grid, HEAD+1, maxDim);
+  fitAnnualRows(grid, HEAD+1, maxDim);
 
   const colWidths = [];
-  months.forEach(()=>{ colWidths.push(2.5,2.5,evColW); });
+  months.forEach(()=>{ colWidths.push(2.5,2.5,ANNUAL_XLSX.COL_W); });
   return {grid, merges, colWidths};
 }
 function exportAnnualXlsx(audience){
@@ -6637,7 +6638,7 @@ function renderAnnualPreview(audience){
       // 全学年が登校日の土曜(学校全体が動いている日)だけ網掛けを外す。一部の学年だけ登校する土曜は網掛けを残す
       if(shaded && !status.isHoliday && dow===6 && allSchoolDay(year, month, d)) shaded = false;
       const rowCls = shaded ? 'pv-holiday' : (isNonSchoolDay(status, dow, year, month, d) ? 'pv-nonschool' : '');
-      html += `<tr class="${rowCls}"><td class="pv-daynum">${d}</td><td class="pv-dow">${DOW[dow]}</td><td class="pv-events">${annualEventHtml(rec, opts, status, audience)}</td></tr>`;
+      html += `<tr class="${rowCls}"><td class="pv-daynum">${d}</td><td class="pv-dow">${DOW[dow]}</td><td class="pv-events"><div class="annual-ev">${annualEventHtml(rec, opts, status, audience)}</div></td></tr>`;
     }
     const asRow = (label, vals) => `<span class="as-row"><span class="as-label">${label}</span>${vals.map((v,idx)=>`<span class="as-val">${'①②③④'[idx]}${v}</span>`).join('')}</span>`;
     html += '</tbody></table>';
@@ -6652,10 +6653,22 @@ function renderAnnualPreview(audience){
   html += '<p style="font-size:11.5px;color:var(--ink-soft);margin-top:6px;">※年計・学期計・月計は、各学年の①〜⑥時限のいずれかが入力されている日数の集計です。学期の区切りは「設定」タブで変更できます。</p>';
 
   wrap.innerHTML = html;
+  fitAnnualPreview(wrap);
   const tbl = document.getElementById(tableId);
   if(tbl){
     const totalW = tbl.scrollWidth;
     syncPreviewTopScroll(tableId, totalW);
+  }
+}
+// 年間予定表の画面: 行の高さは変えず、入りきらないマスの文字だけを小さくする(マウスを乗せると全文が出る)。
+// 測る・書くを全部のマスでまとめて行う理由は fitPreviewCells と同じ
+function fitAnnualPreview(wrap){
+  const isOver = el => el.scrollHeight > el.clientHeight + 1;
+  let over = [...wrap.querySelectorAll('.annual-ev')].filter(isOver);
+  over.forEach(el=>{ el.title = el.textContent; el.style.lineHeight = '1.25'; });
+  for(let f=11; over.length && f>=5; f-=0.5){
+    over.forEach(el=>{ el.style.fontSize = f + 'px'; });
+    over = over.filter(isOver);
   }
 }
 
@@ -7375,6 +7388,7 @@ document.getElementById('btnHolidayOvrSave').addEventListener('click', ()=>{
 document.getElementById('helpBody').innerHTML = `
   <h4>更新履歴</h4>
   <ul class="changelog">
+    <li><strong>2026-12-23</strong>: 年間予定表(画面・Excel)で、行事の多い日も行の高さを変えないようにしました。入りきらない日は、そのマスの文字だけを小さくします(画面では、マウスを乗せると全文が出ます)。</li>
     <li><strong>2026-12-23</strong>: 「サーバーとのやりとりの記録」に、返事がないままタブを閉じた操作も残るようにしました。</li>
     <li><strong>2026-12-23</strong>: 「編集する」で「許可しない」を選ぶと、フォルダを選ぶ画面に進んでしまっていたのを、そこで終わるようにしました。許可の窓を20秒以上開いたままにすると「サーバーから返事がない」と出て止まっていたのも直しました。編集を始めたあとの、余分なフォルダの確認をなくしました。設定タブの「データ・バックアップ」に「サーバーとのやりとりの記録をコピー」を付けました(重いと感じたときの原因調べ用)。</li>
     <li><strong>2026-12-23</strong>: 教育課程編成タブに「授業増の一覧」を追加しました。授業増のあった日を「・４月10日（金）は、全学年、身体計測のため１時間増。」の形の文で一覧にし、コピーや Excel への書き出しができます。理由は、その日の行事の名前から入り、直すこともできます。</li>
